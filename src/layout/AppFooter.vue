@@ -1,8 +1,7 @@
-<script setup></script>
+<script setup>
+const annee = new Date().getFullYear();
+</script>
 
 <template>
-    <div class="layout-footer">
-        SAKAI by
-        <a href="https://primevue.org" target="_blank" rel="noopener noreferrer" class="text-primary font-bold hover:underline">PrimeVue</a>
-    </div>
+    <footer class="layout-footer">SCE · {{ annee }}</footer>
 </template>

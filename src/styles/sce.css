@@ -1,0 +1,196 @@
+/* Charte SCE : rouge et blanc. Chargé après les styles de Sakai, qu'il complète sans les modifier (src/assets est un
+   sous-module git). Les couleurs viennent du thème (theme.js). */
+
+html,
+body,
+.p-component,
+.layout-wrapper {
+    font-family:
+        'Segoe UI',
+        system-ui,
+        -apple-system,
+        Roboto,
+        'Helvetica Neue',
+        Arial,
+        sans-serif;
+}
+
+/* ----- Titres et textes -----
+   Sakai leur donne de grandes tailles et de grandes marges, qui l'emportent sur les classes de Tailwind : ici, une page
+   espace elle-même ses blocs (gap). */
+h1,
+h2,
+h3 {
+    margin: 0;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+h1 {
+    font-size: 1.6rem;
+}
+
+h2 {
+    font-size: 1.25rem;
+}
+
+h3 {
+    font-size: 1.1rem;
+}
+
+p,
+.card {
+    margin: 0;
+}
+
+/* ----- Barre du haut ----- */
+.layout-topbar {
+    justify-content: space-between;
+    border-top: 3px solid var(--primary-color);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.layout-topbar .layout-topbar-logo-container {
+    width: auto;
+}
+
+.layout-topbar .layout-topbar-logo .logo-sce {
+    width: auto;
+    height: 2.25rem;
+}
+
+.utilisateur {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+    min-width: 0;
+}
+
+.utilisateur:hover {
+    background: var(--surface-hover);
+}
+
+.utilisateur:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+.utilisateur-texte {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.2;
+    min-width: 0;
+}
+
+.utilisateur-nom {
+    font-weight: 600;
+    max-width: 16rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.utilisateur-role {
+    font-size: 0.85rem;
+    color: var(--text-color-secondary);
+}
+
+.utilisateur-initiales {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: var(--primary-color);
+    color: var(--primary-contrast-color);
+    font-weight: 700;
+}
+
+/* Les notifications se posent sous la barre du haut, sans cacher le menu du compte */
+.p-toast.p-toast-top-right {
+    top: 5rem !important;
+    max-width: calc(100vw - 2rem);
+}
+
+/* ----- Menu : plus serré que celui de Sakai, l'administrateur a 18 pages ----- */
+.layout-menu .layout-root-menuitem > .layout-menuitem-root-text {
+    margin: 0.65rem 0 0.35rem;
+    color: var(--text-color-secondary);
+}
+
+.layout-menu ul a {
+    padding: 0.5rem 1rem;
+}
+
+.layout-menu ul a.active-route {
+    background: var(--p-primary-50);
+    color: var(--p-primary-700);
+    font-weight: 600;
+}
+
+.layout-menu ul a:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+}
+
+/* ----- Formulaires ----- */
+.champ-erreur,
+.champ-aide {
+    font-size: 0.9rem;
+    line-height: 1.35;
+}
+
+.champ-erreur {
+    color: var(--p-red-700);
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.champ-aide {
+    color: var(--text-color-secondary);
+}
+
+/* Le bouton d'un mot de passe ne doit pas déborder de son champ */
+.p-password,
+.p-password .p-inputtext {
+    width: 100%;
+}
+
+/* Icône des pages simples : accès refusé, page introuvable, en construction */
+.pi.grande-icone {
+    font-size: 2.75rem;
+}
+
+/* ----- Téléphone ----- */
+@media (max-width: 991px) {
+    .layout-topbar {
+        padding: 0 1rem;
+    }
+
+    .layout-wrapper .layout-main-container {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+}
+
+@media (max-width: 575px) {
+    /* 16 px : taille de lecture normale, et un iPhone ne zoome plus quand on touche un champ */
+    html {
+        font-size: 16px;
+    }
+
+    .utilisateur-texte {
+        display: none;
+    }
+
+    .card {
+        padding: 1.25rem;
+    }
+}
