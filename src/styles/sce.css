@@ -194,3 +194,56 @@ p,
         padding: 1.25rem;
     }
 }
+
+/* ----- Tableaux de bord : encres, états et graphiques -----
+   États : réservés à l'état (bon, à surveiller, sérieux, critique), toujours avec une icône et un libellé (Statut.vue).
+   Séries des graphiques : ordre fixe, jamais une couleur d'état (palette vérifiée par validate_palette.js). */
+:root {
+    --sce-encre: #191919;
+    --sce-encre-secondaire: #666666;
+    --sce-grille: #e7e7e7;
+    --sce-axe: #c2c2c2;
+    --sce-etat-bon: #0aac23;
+    --sce-etat-attention: #fbb315;
+    --sce-etat-serieux: #f18a59;
+    --sce-etat-critique: #dc3c3d;
+    --sce-serie-1: #257de0;
+    --sce-serie-2: #f47230;
+}
+
+.page-entete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.page-entete p {
+    color: var(--sce-encre-secondaire);
+}
+
+.tuiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: 1rem;
+}
+
+.titre-section {
+    font-size: 1.1rem;
+}
+
+/* Onglets dans une carte : la carte donne déjà le fond et la marge */
+.card > .p-tabs .p-tabpanels {
+    padding: 1.25rem 0 0;
+}
+
+.p-tablist-tab-list {
+    flex-wrap: nowrap;
+}
+
+/* Tableau trop large pour un téléphone : il défile seul, la page ne déborde pas */
+.tableau-defilant {
+    overflow-x: auto;
+    max-width: 100%;
+}

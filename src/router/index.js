@@ -1,19 +1,18 @@
 import AppLayout from '@/layout/AppLayout.vue';
-import { PAGES } from '@/navigation';
-import { estClient, estConnecte, peut } from '@/service/session';
+import { pageDAccueil, PAGES } from '@/navigation';
+import { estConnecte, peut } from '@/service/session';
 import { createRouter, createWebHistory } from 'vue-router';
 
-// Pages déjà écrites ; les autres affichent « en construction » avec leur étape
 const VUES = {
-    accueil: () => import('@/views/Accueil.vue'),
-    utilisateurs: () => import('@/views/administration/Utilisateurs.vue')
+    supervision: () => import('@/views/Supervision.vue'),
+    sce: () => import('@/views/LaSce.vue')
 };
 
 const pages = PAGES.map((page) => ({
     path: page.chemin,
     name: page.nom,
-    component: VUES[page.nom] ?? (() => import('@/views/EnConstruction.vue')),
-    meta: { titre: page.titre, droits: page.droits ?? [], client: page.client === true, page }
+    component: VUES[page.nom],
+    meta: { titre: page.titre, droits: page.droits, page }
 }));
 
 const router = createRouter({
@@ -24,12 +23,13 @@ const router = createRouter({
             path: '/',
             component: AppLayout,
             children: [
-                ...pages,
-                { path: '/mon-profil', name: 'mon-profil', component: () => import('@/views/MonProfil.vue'), meta: { titre: 'Mon profil', droits: [] } },
-                { path: '/acces-refuse', name: 'acces-refuse', component: () => import('@/views/AccesRefuse.vue'), meta: { titre: 'Accès refusé', droits: [] } },
-                { path: '/:reste(.*)*', name: 'page-inconnue', component: () => import('@/views/PageInconnue.vue'), meta: { titre: 'Page introuvable', droits: [] } }
+                // « / » n'affiche rien : la garde envoie chacun sur sa page d'accueil
+                { path: '', name: 'accueil', component: { render: () => null }, meta: { droits: [] } },
+                ...pages
             ]
-        }
+        },
+        // Adresse inconnue (ou ancienne page) : retour à l'accueil de l'utilisateur
+        { path: '/:reste(.*)*', name: 'inconnue', redirect: '/' }
     ],
     scrollBehavior: () => ({ top: 0 })
 });
@@ -43,9 +43,11 @@ export function garde(destination) {
     if (!estConnecte.value) {
         return { name: 'connexion', query: destination.fullPath === '/' ? {} : { retour: destination.fullPath } };
     }
-    // Une page du client n'est que pour lui ; une page du personnel demande une de ses permissions
-    const autorise = destination.meta.client ? estClient.value : peut(...(destination.meta.droits ?? []));
-    return autorise ? undefined : { name: 'acces-refuse' };
+    if (destination.name === 'accueil') {
+        return { name: pageDAccueil(peut).nom };
+    }
+    // Page non permise (adresse saisie à la main) : retour à la page d'accueil de l'utilisateur
+    return peut(...(destination.meta.droits ?? [])) ? undefined : { name: 'accueil' };
 }
 
 router.beforeEach(garde);

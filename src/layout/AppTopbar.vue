@@ -3,12 +3,17 @@ import LogoSce from '@/components/LogoSce.vue';
 import { useLayout } from '@/layout/composables/layout';
 import { libelleRole } from '@/navigation';
 import { deconnecter, session } from '@/service/session';
-import { computed, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, defineAsyncComponent, ref } from 'vue';
+
+defineProps({ avecMenu: { type: Boolean, default: true } });
+
+// Chargée à la première ouverture : la fenêtre et ses champs ne pèsent pas sur le premier affichage du site
+const MonCompte = defineAsyncComponent(() => import('@/components/MonCompte.vue'));
 
 const { toggleMenu } = useLayout();
-const router = useRouter();
 const menu = ref();
+const compteOuvert = ref(false);
+const compteCharge = ref(false);
 
 const nom = computed(() => session.profil?.nomAffiche ?? '');
 const role = computed(() => libelleRole(session.profil?.role));
@@ -21,13 +26,13 @@ const initiales = computed(() =>
         .join('')
 );
 
-const actions = [{ label: 'Mon profil', icon: 'pi pi-user', command: () => router.push({ name: 'mon-profil' }) }, { separator: true }, { label: 'Se déconnecter', icon: 'pi pi-sign-out', command: deconnecter }];
+const actions = [{ label: 'Mon compte et mot de passe', icon: 'pi pi-user', command: () => (compteCharge.value = compteOuvert.value = true) }, { separator: true }, { label: 'Se déconnecter', icon: 'pi pi-sign-out', command: deconnecter }];
 </script>
 
 <template>
     <header class="layout-topbar">
         <div class="layout-topbar-logo-container">
-            <button type="button" class="layout-menu-button layout-topbar-action" aria-label="Ouvrir ou fermer le menu" @click="toggleMenu">
+            <button v-if="avecMenu" type="button" class="layout-menu-button layout-topbar-action" aria-label="Ouvrir ou fermer le menu" @click="toggleMenu">
                 <i class="pi pi-bars"></i>
             </button>
             <router-link to="/" class="layout-topbar-logo" aria-label="Accueil">
@@ -44,5 +49,6 @@ const actions = [{ label: 'Mon profil', icon: 'pi pi-user', command: () => route
             <span class="sr-only">Ouvrir le menu de mon compte</span>
         </button>
         <Menu id="menu-utilisateur" ref="menu" :model="actions" popup />
+        <MonCompte v-if="compteCharge" v-model:visible="compteOuvert" />
     </header>
 </template>

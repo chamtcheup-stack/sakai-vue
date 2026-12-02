@@ -5,7 +5,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import PrimeVue from 'primevue/config';
 import ToastService from 'primevue/toastservice';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import Utilisateurs from './Utilisateurs.vue';
+import ComptesPersonnel from './ComptesPersonnel.vue';
 
 const ROLES = [
     { idRole: 1, nomRole: 'ROLE_ADMIN' },
@@ -44,7 +44,7 @@ async function ouvrir(reponses = {}) {
         ...reponses
     });
     await connecter(ESPACE_PERSONNEL, 'admin@exemple.test', 'secret-1');
-    page = mount(Utilisateurs, { global: { plugins: [PrimeVue, ToastService] }, attachTo: document.body });
+    page = mount(ComptesPersonnel, { global: { plugins: [PrimeVue, ToastService] }, attachTo: document.body });
     await flushPromises();
     appels.length = 0;
 }
@@ -72,7 +72,7 @@ async function choisir(id, valeur) {
     await flushPromises();
 }
 
-describe('page Utilisateurs', () => {
+describe('comptes du personnel (supervision)', () => {
     beforeEach(() => brancherSession({ jeton: () => session.jeton, sessionExpiree: terminer }));
     afterEach(() => {
         page.unmount();

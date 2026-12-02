@@ -1,17 +1,16 @@
-import { fauxServeur, jeton, profil, profilClient } from '@/essais/fauxServeur';
-import { MENU_CLIENT, MENU_PERSONNEL, PAGES } from '@/navigation';
+import { fauxServeur, jeton, profil } from '@/essais/fauxServeur';
+import { PAGES } from '@/navigation';
 import { brancherSession } from '@/service/http';
-import { connecter, deconnecter, ESPACE_CLIENT, ESPACE_PERSONNEL, session, terminer } from '@/service/session';
+import { connecter, deconnecter, ESPACE_PERSONNEL, session, terminer } from '@/service/session';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import router, { garde } from '.';
 
 const aller = (chemin) => garde(router.resolve(chemin));
-const REFUS = { name: 'acces-refuse' };
+const ACCUEIL = { name: 'accueil' };
 
 async function entrer(leProfil) {
-    const espace = leProfil.type === 'CLIENT' ? ESPACE_CLIENT : ESPACE_PERSONNEL;
-    fauxServeur({ [`POST /auth/${espace}/connexion`]: () => ({ donnees: jeton('jeton-1') }), 'GET /moi': { donnees: leProfil } });
-    await connecter(espace, leProfil.email, 'secret-1');
+    fauxServeur({ 'POST /auth/dashboard/connexion': () => ({ donnees: jeton('jeton-1') }), 'GET /moi': { donnees: leProfil } });
+    await connecter(ESPACE_PERSONNEL, leProfil.email, 'secret-1');
 }
 
 describe('garde des pages', () => {
@@ -28,48 +27,33 @@ describe('garde des pages', () => {
 
     it('se souvient de la page demandée, sauf l’accueil', () => {
         expect(aller('/')).toEqual({ name: 'connexion', query: {} });
-        expect(aller('/clients?recherche=abc')).toEqual({ name: 'connexion', query: { retour: '/clients?recherche=abc' } });
+        expect(aller('/supervision?onglet=journal')).toEqual({ name: 'connexion', query: { retour: '/supervision?onglet=journal' } });
     });
 
-    it('ouvre au personnel les pages de ses droits, et refuse les autres', async () => {
-        await entrer(profil('ROLE_FINANCES', ['CONSULTER_COMPTES', 'FAIRE_OPERATIONS']));
-        expect(aller('/')).toBeUndefined();
-        expect(aller('/comptes')).toBeUndefined();
-        expect(aller('/operations')).toBeUndefined();
-        expect(aller('/mon-profil')).toBeUndefined();
-        expect(aller('/utilisateurs')).toEqual(REFUS);
-        expect(aller('/audit')).toEqual(REFUS);
+    it('envoie l’administrateur sur la supervision, et lui ouvre les deux pages', async () => {
+        await entrer(profil('ROLE_ADMIN', ['CONSULTER_MIGRATION', 'GERER_UTILISATEURS']));
+        expect(aller('/')).toEqual({ name: 'supervision' });
+        expect(aller('/supervision')).toBeUndefined();
+        expect(aller('/sce')).toBeUndefined();
     });
 
-    it('refuse les pages du client au personnel, même administrateur', async () => {
-        await entrer(profil('ROLE_ADMIN', ['GERER_UTILISATEURS']));
-        for (const page of MENU_CLIENT.flatMap((s) => s.pages).filter((p) => p.client)) {
-            expect(aller(page.chemin), page.chemin).toEqual(REFUS);
-        }
-    });
-
-    it('refuse toutes les pages du personnel au client', async () => {
-        await entrer(profilClient());
-        expect(aller('/virement')).toBeUndefined();
-        for (const page of MENU_PERSONNEL.flatMap((s) => s.pages).filter((p) => p.nom !== 'accueil')) {
-            expect(aller(page.chemin), page.chemin).toEqual(REFUS);
-        }
+    it('envoie les autres rôles sur la SCE, et leur refuse la supervision', async () => {
+        await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_ALERTES', 'TRAITER_ALERTES', 'INDICATEURS_FRAUDE']));
+        expect(aller('/')).toEqual({ name: 'sce' });
+        expect(aller('/sce')).toBeUndefined();
+        expect(aller('/supervision')).toEqual(ACCUEIL);
     });
 
     it('déjà connecté, la connexion renvoie à l’accueil', async () => {
-        await entrer(profilClient());
-        expect(aller('/connexion')).toEqual({ name: 'accueil' });
+        await entrer(profil('ROLE_FINANCES'));
+        expect(aller('/connexion')).toEqual(ACCUEIL);
     });
 
-    it('une adresse inconnue donne la page introuvable', async () => {
-        await entrer(profilClient());
-        expect(aller('/nulle/part')).toBeUndefined();
-        expect(router.resolve('/nulle/part').name).toBe('page-inconnue');
-    });
-
-    it('n’a gardé aucune page de démonstration', () => {
-        for (const chemin of ['/uikit/formlayout', '/landing', '/auth/login', '/pages/crud', '/blocks']) {
-            expect(router.resolve(chemin).name, chemin).toBe('page-inconnue');
+    it('une adresse inconnue ou une ancienne page ramène à l’accueil', () => {
+        for (const chemin of ['/nulle/part', '/utilisateurs', '/mon-profil', '/clients', '/uikit/formlayout', '/landing', '/auth/login']) {
+            const route = router.resolve(chemin);
+            expect(route.name, chemin).toBe('inconnue');
+            expect(route.matched[0].redirect, chemin).toBe('/');
         }
     });
 

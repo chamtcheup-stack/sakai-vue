@@ -2,21 +2,18 @@
 import Champ from '@/components/Champ.vue';
 import LogoSce from '@/components/LogoSce.vue';
 import { useFormulaire } from '@/service/formulaire';
-import { connecter, dernierEspace, ESPACE_CLIENT, ESPACE_PERSONNEL, raisonDeFin } from '@/service/session';
-import { reactive, ref } from 'vue';
+import { connecter, ESPACE_PERSONNEL, raisonDeFin } from '@/service/session';
+import { reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 const route = useRoute();
 const router = useRouter();
 const { occupe, erreurs, message, statut, envoyer, vider, suivre } = useFormulaire();
 
-const espaces = [
-    { libelle: 'Client', valeur: ESPACE_CLIENT },
-    { libelle: 'Personnel', valeur: ESPACE_PERSONNEL }
-];
-const espace = ref(dernierEspace.value);
 const saisie = reactive({ email: '', motDePasse: '' });
 suivre(saisie, { email: 'email', motDePasse: 'motDePasse' });
+
+// Le site ne s'ouvre pour l'instant qu'au personnel de la banque (choix validé le 2026-11-28)
 
 // Après la connexion, retour à la page demandée : seulement une adresse de ce site
 function destination() {
@@ -36,7 +33,7 @@ async function valider() {
         return;
     }
     const reussi = await envoyer(async () => {
-        await connecter(espace.value, saisie.email.trim(), saisie.motDePasse);
+        await connecter(ESPACE_PERSONNEL, saisie.email.trim(), saisie.motDePasse);
         await router.replace(destination());
     });
     if (!reussi) {
@@ -52,7 +49,7 @@ async function valider() {
     <main class="connexion">
         <section class="connexion-bandeau" aria-hidden="true">
             <LogoSce inverse class="connexion-logo" />
-            <p class="connexion-devise">Vos comptes, vos crédits et vos démarches, en un seul endroit.</p>
+            <p class="connexion-devise">Supervision et chiffres de la banque, pour le personnel de la SCE.</p>
         </section>
 
         <section class="connexion-formulaire">
@@ -60,13 +57,11 @@ async function valider() {
                 <LogoSce class="connexion-logo-mobile" />
                 <div class="flex flex-col gap-1">
                     <h1>Connexion</h1>
-                    <p class="text-muted-color">Choisissez votre espace, puis identifiez-vous.</p>
+                    <p class="text-muted-color">Espace du personnel : identifiez-vous avec votre adresse e-mail professionnelle.</p>
                 </div>
 
                 <Message v-if="raisonDeFin && !message" severity="info" icon="pi pi-info-circle">{{ raisonDeFin }}</Message>
                 <Message v-if="message" severity="error" icon="pi pi-exclamation-circle">{{ message }}</Message>
-
-                <SelectButton v-model="espace" :options="espaces" option-label="libelle" option-value="valeur" :allow-empty="false" aria-label="Espace" class="connexion-espaces" />
 
                 <Champ id="email" libelle="Adresse e-mail" :erreur="erreurs.email">
                     <InputText id="email" v-model="saisie.email" type="email" autocomplete="username" :invalid="!!erreurs.email" fluid autofocus />
@@ -78,10 +73,7 @@ async function valider() {
 
                 <Button type="submit" label="Se connecter" icon="pi pi-sign-in" :loading="occupe" fluid />
 
-                <p class="text-muted-color text-sm">
-                    Après 5 essais incorrects, la connexion est bloquée 15 minutes. Mot de passe oublié : adressez-vous
-                    {{ espace === ESPACE_CLIENT ? 'à votre agence.' : 'à l’administrateur.' }}
-                </p>
+                <p class="text-muted-color text-sm">Après 5 essais incorrects, la connexion est bloquée 15 minutes. Mot de passe oublié : adressez-vous à l’administrateur.</p>
             </form>
         </section>
     </main>
@@ -128,14 +120,6 @@ async function valider() {
 
 .connexion-logo-mobile {
     display: none;
-}
-
-.connexion-espaces {
-    display: flex;
-}
-
-.connexion-espaces :deep(.p-togglebutton) {
-    flex: 1;
 }
 
 @media (max-width: 767px) {

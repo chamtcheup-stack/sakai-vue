@@ -127,11 +127,11 @@ onMounted(charger);
 </script>
 
 <template>
-    <div class="card flex flex-col gap-6">
+    <div class="flex flex-col gap-6">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex flex-col gap-1">
-                <h1>Utilisateurs</h1>
-                <p class="text-muted-color">Comptes de connexion du personnel.</p>
+                <h2>Comptes du personnel</h2>
+                <p class="text-muted-color">Comptes de connexion, rôles et employés rattachés.</p>
             </div>
             <Button label="Nouveau compte" icon="pi pi-plus" :disabled="chargement || !!erreurChargement" @click="ouvrir(null)" />
         </div>

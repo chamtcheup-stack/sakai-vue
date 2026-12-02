@@ -28,3 +28,20 @@ export function date(valeur) {
 export function dateHeure(valeur) {
     return absente(valeur) ? ABSENT : datesHeures.format(lireDate(valeur)).replace(' à ', ' ').replace(',', '');
 }
+
+const decimaux = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Un taux donné en fraction (0,125) : « 12,5 % », comme le classeur Excel (format 0.0%). */
+export function pourcent(valeur) {
+    return absente(valeur) ? ABSENT : `${decimaux.format(Number(valeur) * 100)}\u00a0%`;
+}
+
+export function decimal(valeur) {
+    return absente(valeur) ? ABSENT : decimaux.format(Number(valeur));
+}
+
+/** Une valeur d'indicateur du serveur (GET /api/analyses/indicateurs), selon son format. */
+export function valeurIndicateur(valeur, format) {
+    const formats = { ENTIER: nombre, MONTANT: montant, POURCENT: pourcent, DECIMAL: decimal, DATE: date, DATE_HEURE: dateHeure };
+    return (formats[format] ?? ((v) => (absente(v) ? ABSENT : String(v))))(valeur);
+}
