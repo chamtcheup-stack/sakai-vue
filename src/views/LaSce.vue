@@ -2,7 +2,7 @@
 import GraphiqueActivite from '@/components/sce/GraphiqueActivite.vue';
 import Tuile from '@/components/Tuile.vue';
 import { ErreurApi } from '@/service/erreurs';
-import { date, dateHeure, montant, valeurIndicateur } from '@/service/format';
+import { date, dateHeure, duree, fourchette, taux, valeurIndicateur } from '@/service/format';
 import { http } from '@/service/http';
 import { etatIndicateur } from '@/service/libelles';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -30,9 +30,6 @@ async function chargerPresentation() {
 }
 
 const villes = computed(() => new Set((presentation.value?.agences ?? []).map((a) => a.ville).filter(Boolean)).size);
-const duree = (min, max) => (min && max ? (min === max ? `${min} mois` : `${min} à ${max} mois`) : min ? `dès ${min} mois` : max ? `jusqu’à ${max} mois` : '—');
-const fourchette = (min, max) => (min && max ? `${montant(min)} à ${montant(max)}` : min ? `dès ${montant(min)}` : max ? `jusqu’à ${montant(max)}` : '—');
-const taux = (valeur) => (valeur === null || valeur === undefined ? '—' : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(valeur)}\u00a0%`);
 
 // ------------------------------------------------------------------ activité
 

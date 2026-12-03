@@ -208,7 +208,7 @@ onMounted(charger);
                 <Champ id="role" libelle="Rôle" :erreur="erreurs.role" :aide="moiMeme ? 'Vous ne pouvez pas changer votre propre rôle.' : ''" obligatoire>
                     <Select v-model="saisie.idRole" label-id="role" aria-labelledby="role-libelle" :options="rolesProposes" option-label="libelle" option-value="id" placeholder="Choisir un rôle" :disabled="moiMeme" :invalid="!!erreurs.role" fluid />
                 </Champ>
-                <Champ id="employe" libelle="Employé" :erreur="erreurs.employe" aide="La personne qui utilise ce compte. Facultatif, sauf pour accorder des prêts.">
+                <Champ id="employe" libelle="Employé" :erreur="erreurs.employe" aide="La personne qui utilise ce compte. Facultatif, sauf pour accorder des prêts et relancer les impayés.">
                     <Select
                         v-model="saisie.idEmploye"
                         label-id="employe"
@@ -223,7 +223,7 @@ onMounted(charger);
                         fluid
                     />
                 </Champ>
-                <Message v-if="octroiImpossible" severity="warn" icon="pi pi-exclamation-triangle">Sans employé, ce compte ne pourra pas accorder de prêt.</Message>
+                <Message v-if="octroiImpossible" severity="warn" icon="pi pi-exclamation-triangle">Sans employé, ce compte ne pourra ni accorder de prêt ni relancer d’impayé.</Message>
                 <Champ id="mot-de-passe-compte" libelle="Mot de passe" :erreur="erreurs.motDePasseHache" :aide="creation ? 'Au moins 8 caractères, dont une lettre et un chiffre.' : 'Laissez vide pour ne pas le changer.'" :obligatoire="creation">
                     <Password input-id="mot-de-passe-compte" v-model="saisie.motDePasse" :feedback="false" toggle-mask :invalid="!!erreurs.motDePasseHache" :input-props="{ autocomplete: 'new-password' }" fluid />
                 </Champ>

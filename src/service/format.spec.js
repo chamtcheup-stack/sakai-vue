@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { date, dateHeure, decimal, montant, nombre, pourcent, valeurIndicateur } from './format';
+import { date, dateHeure, decimal, duree, fourchette, montant, nombre, pourcent, pourcentage, taux, valeurIndicateur } from './format';
 
 // Les espaces des nombres français sont insécables : on les ramène à une espace simple pour comparer
 const simple = (texte) => texte.replace(/[\u00a0\u202f]/g, ' ');
@@ -13,6 +13,13 @@ describe('format', () => {
 
     it('garde un montant sur une seule ligne', () => {
         expect(montant(1250000)).not.toContain(' ');
+    });
+
+    it('écrit un montant dans la devise de son compte, le franc CFA en FCFA', () => {
+        expect(simple(montant(1500, 'EUR'))).toBe('1 500 EUR');
+        expect(simple(montant(1500, 'xaf'))).toBe('1 500 FCFA');
+        expect(simple(montant(1500, null))).toBe('1 500 FCFA');
+        expect(montant(null, 'EUR')).toBe('—');
     });
 
     it('écrit les nombres', () => {
@@ -36,6 +43,28 @@ describe('format', () => {
         expect(simple(pourcent(1))).toBe('100,0 %');
         expect(simple(decimal(2.345))).toBe('2,3');
         expect(pourcent(null)).toBe('—');
+    });
+
+    it('écrit un taux déjà donné en %, comme les messages du serveur', () => {
+        expect(simple(pourcentage(16.9))).toBe('16,90 %');
+        expect(simple(pourcentage(34.6712))).toBe('34,67 %');
+        expect(simple(pourcentage(33, 0))).toBe('33 %');
+        expect(simple(pourcentage(12, 1))).toBe('12,0 %');
+        expect(pourcentage(null)).toBe('—');
+    });
+
+    it('écrit les bornes d’un produit de prêt : montants, durées, taux', () => {
+        expect(simple(fourchette(100000, 2000000))).toBe('100 000 FCFA à 2 000 000 FCFA');
+        expect(simple(fourchette(100000, null))).toBe('dès 100 000 FCFA');
+        expect(simple(fourchette(null, 500000))).toBe('jusqu’à 500 000 FCFA');
+        expect(fourchette(null, null)).toBe('—');
+        expect(duree(6, 36)).toBe('6 à 36 mois');
+        expect(duree(12, 12)).toBe('12 mois');
+        expect(duree(6, null)).toBe('dès 6 mois');
+        expect(duree(null, 24)).toBe('jusqu’à 24 mois');
+        expect(simple(taux(12))).toBe('12 %');
+        expect(simple(taux(9.5))).toBe('9,5 %');
+        expect(taux(null)).toBe('—');
     });
 
     it('met en forme une valeur d’indicateur selon son format', () => {

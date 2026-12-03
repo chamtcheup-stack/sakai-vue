@@ -143,13 +143,14 @@ describe('comptes du personnel (supervision)', () => {
         expect(appels.slice(1).map((a) => a.cle)).toEqual(['GET /utilisateurs', 'GET /roles', 'GET /employes']);
     });
 
-    it('prévient qu’un compte Engagements sans employé ne peut pas accorder de prêt', async () => {
+    it('prévient qu’un compte Engagements sans employé ne pourra ni accorder de prêt ni relancer d’impayé', async () => {
         await ouvrir();
         await cliquer('Nouveau compte');
+        expect(ecran.find('#employe-aide').text()).toBe('La personne qui utilise ce compte. Facultatif, sauf pour accorder des prêts et relancer les impayés.');
         await choisir('role', 2);
-        expect(ecran.text()).toContain('ne pourra pas accorder de prêt');
+        expect(ecran.text()).toContain('Sans employé, ce compte ne pourra ni accorder de prêt ni relancer d’impayé.');
         await choisir('employe', 11);
-        expect(ecran.text()).not.toContain('ne pourra pas accorder de prêt');
+        expect(ecran.text()).not.toContain('Sans employé');
     });
 
     it('modifie sans toucher au mot de passe ni à la date de création', async () => {

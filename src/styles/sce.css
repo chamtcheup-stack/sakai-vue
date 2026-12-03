@@ -229,6 +229,24 @@ p,
     gap: 1rem;
 }
 
+/*
+ * Des montants (le relevé) : jamais coupés au milieu (« FCF / A »). Les tuiles se partagent toute la largeur, et une
+ * tuile passe à la ligne quand son montant ne tient pas, à l'écran comme sur papier.
+ */
+.tuiles.tuiles-montants {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.tuiles.tuiles-montants > .tuile {
+    flex: 1 1 13rem;
+    min-width: max-content;
+}
+
+.tuiles.tuiles-montants .tuile-valeur {
+    white-space: nowrap;
+}
+
 .titre-section {
     font-size: 1.1rem;
 }
@@ -246,4 +264,74 @@ p,
 .tableau-defilant {
     overflow-x: auto;
     max-width: 100%;
+}
+
+/* ----- Banque au quotidien -----
+   Téléphone : une carte par ligne, qui mène à sa fiche */
+.carte-lien {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--content-border-radius);
+    color: var(--sce-encre);
+}
+
+.carte-lien:hover {
+    background: var(--surface-hover);
+}
+
+.carte-lien:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+/* ----- Impression -----
+   Une page qui contient une « zone-impression » (le relevé d'un compte) n'imprime qu'elle : ni menu, ni barre du haut,
+   ni boutons (« pas-a-imprimer »). « seulement-impression » : une ligne qui n'apparaît que sur papier. */
+.seulement-impression {
+    display: none;
+}
+
+@media print {
+    .layout-topbar,
+    .layout-sidebar,
+    .layout-footer,
+    .layout-mask,
+    .p-toast,
+    .pas-a-imprimer {
+        display: none !important;
+    }
+
+    .layout-wrapper .layout-main-container {
+        margin: 0 !important;
+        padding: 0 !important;
+        min-height: 0 !important;
+    }
+
+    body:has(.zone-impression) .layout-main * {
+        visibility: hidden;
+    }
+
+    body:has(.zone-impression) .layout-main .zone-impression,
+    body:has(.zone-impression) .layout-main .zone-impression * {
+        visibility: visible;
+    }
+
+    .layout-main .zone-impression {
+        position: absolute;
+        inset: 0 0 auto;
+        padding: 0;
+        border: none;
+        box-shadow: none;
+    }
+
+    .zone-impression .seulement-impression {
+        display: block;
+    }
+
+    .zone-impression .tableau-defilant {
+        overflow: visible;
+    }
 }

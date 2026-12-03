@@ -44,13 +44,57 @@ describe('garde des pages', () => {
         expect(aller('/supervision')).toEqual(ACCUEIL);
     });
 
+    it('envoie les Finances au guichet, et le Secrétariat sur la console de fraude', async () => {
+        await entrer(profil('ROLE_FINANCES', ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'GERER_COMPTES', 'CONSULTER_OPERATIONS', 'FAIRE_OPERATIONS']));
+        expect(aller('/')).toEqual({ name: 'guichet' });
+        expect(aller('/guichet?compte=12')).toBeUndefined();
+        expect(aller('/comptes')).toBeUndefined();
+        expect(aller('/fraude')).toEqual(ACCUEIL);
+        deconnecter();
+
+        await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'GERER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_FRAUDE', 'TRAITER_FRAUDE']));
+        expect(aller('/')).toEqual({ name: 'fraude' });
+        expect(aller('/clients?client=3')).toBeUndefined();
+        expect(aller('/guichet')).toEqual(ACCUEIL);
+    });
+
+    it('refuse le guichet aux Engagements, et l’ouvre en lecture à l’administrateur', async () => {
+        await entrer(profil('ROLE_ENGAGEMENTS', ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES']));
+        expect(aller('/guichet')).toEqual(ACCUEIL);
+        expect(aller('/comptes?compte=4')).toBeUndefined();
+        deconnecter();
+
+        await entrer(profil('ROLE_ADMIN', ['CONSULTER_MIGRATION', 'CONSULTER_OPERATIONS', 'CONSULTER_FRAUDE']));
+        expect(aller('/guichet')).toBeUndefined();
+        expect(aller('/fraude')).toBeUndefined();
+    });
+
+    it('envoie les Engagements sur les demandes de prêt ; ouvre le recouvrement aux Finances, pas au Secrétariat', async () => {
+        await entrer(profil('ROLE_ENGAGEMENTS', ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_DEMANDES', 'DECIDER_DEMANDES', 'CONSULTER_PRETS', 'GERER_PRETS']));
+        expect(aller('/')).toEqual({ name: 'demandes' });
+        expect(aller('/demandes-pret?client=5')).toBeUndefined();
+        expect(aller('/prets?pret=3')).toBeUndefined();
+        expect(aller('/recouvrement')).toBeUndefined();
+        deconnecter();
+
+        await entrer(profil('ROLE_FINANCES', ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_OPERATIONS', 'FAIRE_OPERATIONS', 'CONSULTER_DEMANDES', 'CONSULTER_PRETS', 'ENCAISSER_ECHEANCES']));
+        expect(aller('/')).toEqual({ name: 'guichet' });
+        expect(aller('/recouvrement')).toBeUndefined();
+        deconnecter();
+
+        await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'GERER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_FRAUDE', 'TRAITER_FRAUDE']));
+        expect(aller('/recouvrement')).toEqual(ACCUEIL);
+        expect(aller('/demandes-pret')).toEqual(ACCUEIL);
+        expect(aller('/prets')).toEqual(ACCUEIL);
+    });
+
     it('déjà connecté, la connexion renvoie à l’accueil', async () => {
         await entrer(profil('ROLE_FINANCES'));
         expect(aller('/connexion')).toEqual(ACCUEIL);
     });
 
     it('une adresse inconnue ou une ancienne page ramène à l’accueil', () => {
-        for (const chemin of ['/nulle/part', '/utilisateurs', '/mon-profil', '/clients', '/uikit/formlayout', '/landing', '/auth/login']) {
+        for (const chemin of ['/nulle/part', '/utilisateurs', '/mon-profil', '/clients/3', '/uikit/formlayout', '/landing', '/auth/login']) {
             const route = router.resolve(chemin);
             expect(route.name, chemin).toBe('inconnue');
             expect(route.matched[0].redirect, chemin).toBe('/');

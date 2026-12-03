@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { libelleRole, pageDAccueil, PAGES, pagesPour, ROLES, ROLES_PERSONNEL } from './navigation';
+import { libelleRole, menuPour, pageDAccueil, PAGES, pagesPour, ROLES, ROLES_PERSONNEL, SECTIONS } from './navigation';
 
 // La table des droits est lue dans le code du serveur : le menu est essayé avec les vrais droits de chaque rôle.
 // Sans le serveur à côté (dépôt du frontend seul), ces essais sont passés.
@@ -23,12 +23,13 @@ const peutAvec =
 const noms = (permissions) => pagesPour(peutAvec(permissions)).map((page) => page.nom);
 
 avecServeur('pages du personnel, avec les droits du serveur', () => {
+    // Pour chaque rôle : ses pages, dans l'ordre du menu, et sa page d'accueil
     const attendu = {
-        ROLE_ADMIN: ['supervision', 'sce'],
-        ROLE_ENGAGEMENTS: ['sce'],
-        ROLE_FINANCES: ['sce'],
-        ROLE_SECRETARIAT: ['sce'],
-        ROLE_COMMUNICATION: ['sce']
+        ROLE_ADMIN: [['supervision', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'demandes', 'prets', 'recouvrement'], 'supervision'],
+        ROLE_ENGAGEMENTS: [['sce', 'clients', 'comptes', 'demandes', 'prets', 'recouvrement'], 'demandes'],
+        ROLE_FINANCES: [['sce', 'clients', 'comptes', 'guichet', 'demandes', 'prets', 'recouvrement'], 'guichet'],
+        ROLE_SECRETARIAT: [['sce', 'clients', 'comptes', 'fraude'], 'fraude'],
+        ROLE_COMMUNICATION: [['sce', 'clients'], 'sce']
     };
 
     it('connaît les mêmes rôles que le serveur', () => {
@@ -37,9 +38,29 @@ avecServeur('pages du personnel, avec les droits du serveur', () => {
         ROLES_PERSONNEL.forEach((role) => expect(ROLES).toHaveProperty(role));
     });
 
-    it.each(Object.entries(attendu))('%s', (role, pages) => {
+    it.each(Object.entries(attendu))('%s', (role, [pages, accueil]) => {
         expect(noms(tableDuServeur()[role])).toEqual(pages);
-        expect(pageDAccueil(peutAvec(tableDuServeur()[role])).nom).toBe(pages[0]);
+        expect(pageDAccueil(peutAvec(tableDuServeur()[role])).nom).toBe(accueil);
+    });
+
+    it('range le menu en sections, sans section vide', () => {
+        const menu = (role) => menuPour(peutAvec(tableDuServeur()[role])).map((s) => [s.titre, s.pages.map((p) => p.nom)]);
+        expect(menu('ROLE_FINANCES')).toEqual([
+            ['Tableaux de bord', ['sce']],
+            ['Banque au quotidien', ['clients', 'comptes', 'guichet']],
+            ['Crédit', ['demandes', 'prets', 'recouvrement']]
+        ]);
+        expect(menu('ROLE_ENGAGEMENTS')).toEqual([
+            ['Tableaux de bord', ['sce']],
+            ['Banque au quotidien', ['clients', 'comptes']],
+            ['Crédit', ['demandes', 'prets', 'recouvrement']]
+        ]);
+        expect(menu('ROLE_SECRETARIAT').map(([titre]) => titre)).not.toContain('Crédit');
+        expect(menu('ROLE_COMMUNICATION')).toEqual([
+            ['Tableaux de bord', ['sce']],
+            ['Banque au quotidien', ['clients']]
+        ]);
+        expect(menuPour(peutAvec(new Set())).map((s) => s.titre)).toEqual(['Tableaux de bord']);
     });
 
     it('ne demande que des permissions qui existent sur le serveur', () => {
@@ -49,8 +70,27 @@ avecServeur('pages du personnel, avec les droits du serveur', () => {
 });
 
 describe('plan du site', () => {
-    it('a deux pages : la supervision et la SCE', () => {
-        expect(PAGES.map((p) => p.nom)).toEqual(['supervision', 'sce']);
+    it('a deux tableaux de bord, quatre pages de la banque au quotidien et trois pages du crédit', () => {
+        expect(PAGES.map((p) => p.nom)).toEqual(['supervision', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'demandes', 'prets', 'recouvrement']);
+        expect(SECTIONS.map((s) => s.titre)).toEqual(['Tableaux de bord', 'Banque au quotidien', 'Crédit']);
+        expect(PAGES.filter((p) => p.section === 'tableaux').map((p) => p.nom)).toEqual(['supervision', 'sce']);
+        expect(PAGES.filter((p) => p.section === 'credit').map((p) => [p.chemin, p.titre, p.droits])).toEqual([
+            ['/demandes-pret', 'Demandes de prêt', ['CONSULTER_DEMANDES']],
+            ['/prets', 'Prêts et échéances', ['CONSULTER_PRETS']],
+            ['/recouvrement', 'Recouvrement', ['CONSULTER_PRETS']]
+        ]);
+        PAGES.forEach((page) =>
+            expect(
+                SECTIONS.map((s) => s.code),
+                page.nom
+            ).toContain(page.section)
+        );
+    });
+
+    it('ouvre le guichet à qui fait les opérations ou les consulte seulement', () => {
+        expect(noms(new Set(['CONSULTER_OPERATIONS']))).toContain('guichet');
+        expect(noms(new Set(['FAIRE_OPERATIONS']))).toContain('guichet');
+        expect(noms(new Set(['CONSULTER_COMPTES']))).not.toContain('guichet');
     });
 
     it('ouvre la SCE à un rôle sans aucun droit', () => {

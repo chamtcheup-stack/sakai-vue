@@ -5,7 +5,14 @@ import { createRouter, createWebHistory } from 'vue-router';
 
 const VUES = {
     supervision: () => import('@/views/Supervision.vue'),
-    sce: () => import('@/views/LaSce.vue')
+    sce: () => import('@/views/LaSce.vue'),
+    clients: () => import('@/views/Clients.vue'),
+    comptes: () => import('@/views/Comptes.vue'),
+    guichet: () => import('@/views/Guichet.vue'),
+    fraude: () => import('@/views/ConsoleFraude.vue'),
+    demandes: () => import('@/views/DemandesPret.vue'),
+    prets: () => import('@/views/Prets.vue'),
+    recouvrement: () => import('@/views/Recouvrement.vue')
 };
 
 const pages = PAGES.map((page) => ({

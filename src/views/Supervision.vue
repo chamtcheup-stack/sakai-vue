@@ -8,9 +8,10 @@ import MigrationCloud from '@/components/supervision/MigrationCloud.vue';
 import Tuile from '@/components/Tuile.vue';
 import { useDirect } from '@/service/direct';
 import { ErreurApi } from '@/service/erreurs';
-import { dateHeure, nombre } from '@/service/format';
+import { nombre } from '@/service/format';
 import { http } from '@/service/http';
-import { etatDirect, etatLiaison, typeAlerte } from '@/service/libelles';
+import { etatDirect, typeAlerte } from '@/service/libelles';
+import { resumeLiaison } from '@/service/liaison';
 import { peut } from '@/service/session';
 import { useToast } from 'primevue/usetoast';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -148,27 +149,7 @@ const tuileAlertes = computed(() => {
     return { valeur: nombre(n), niveau: n === 0 ? 'bon' : 'attention', etat: n === 0 ? 'File vide' : 'À traiter', detail: `${alertes.value.envoyees.length} notifiée(s) récemment` };
 });
 
-const tuileLiaison = computed(() => {
-    const l = liaison.value;
-    if (!l) {
-        return null;
-    }
-    const morceaux = [];
-    if (l.etat === 'COUPEE' && l.prochainEssai) {
-        morceaux.push(`nouvel essai à ${dateHeure(l.prochainEssai).slice(-5)}`);
-    }
-    if (l.operationsEnAttente > 0) {
-        morceaux.push(`${nombre(l.operationsEnAttente)} opération(s) à reprendre`);
-    }
-    if (l.secoursHttp) {
-        morceaux.push('secours par HTTP');
-    }
-    if (l.motif && l.etat !== 'CONNECTEE') {
-        morceaux.push(l.motif);
-    }
-    const etat = etatLiaison(l.etat);
-    return { valeur: etat.libelle, niveau: etat.niveau, etat: l.depuis ? `Depuis le ${dateHeure(l.depuis)}` : '', detail: morceaux.join(' · ') };
-});
+const tuileLiaison = computed(() => resumeLiaison(liaison.value));
 
 const tuileRefus = computed(() => {
     if (!refus.value) {

@@ -58,6 +58,98 @@ const ETATS_INDICATEUR = {
 /** null pour INFO : un indicateur purement informatif n'a pas d'état à montrer. */
 export const etatIndicateur = (code) => ETATS_INDICATEUR[code] ?? null;
 
+// Comptes (CompteService) : un compte sans statut enregistré est actif
+const STATUTS_COMPTE = {
+    ACTIF: { libelle: 'Actif', niveau: 'bon' },
+    BLOQUE: { libelle: 'Bloqué', niveau: 'critique' },
+    FERME: { libelle: 'Fermé', niveau: 'neutre' }
+};
+export const statutCompte = (code) => lire(STATUTS_COMPTE, code ? code.toUpperCase() : 'ACTIF');
+/** Les statuts, pour un filtre : { valeur, libelle }. */
+export const STATUTS_COMPTE_PROPOSES = Object.entries(STATUTS_COMPTE).map(([valeur, { libelle }]) => ({ valeur, libelle }));
+/** Les types de compte proposés (ceux des comptes déjà en base : ImportMockaroo, DonneesDemonstration). */
+export const TYPES_COMPTE = ['Courant', 'Épargne'];
+
+// Opérations (TransactionService)
+const STATUTS_OPERATION = {
+    VALIDEE: { libelle: 'Validée', niveau: 'bon' },
+    ANNULEE: { libelle: 'Annulée', niveau: 'neutre' }
+};
+export const statutOperation = (code) => lire(STATUTS_OPERATION, code);
+
+const SENS = { DEBIT: 'Débit', CREDIT: 'Crédit' };
+export const sensOperation = (code) => SENS[code] ?? code ?? '—';
+
+// Demandes de prêt (DemandePretService) : une ancienne demande sans statut enregistré est en attente
+const STATUTS_DEMANDE = {
+    EN_ATTENTE: { libelle: 'En attente', niveau: 'attention' },
+    VALIDE: { libelle: 'Accordée', niveau: 'bon' },
+    REFUSEE: { libelle: 'Refusée', niveau: 'neutre' },
+    ANNULEE: { libelle: 'Annulée', niveau: 'neutre' }
+};
+export const statutDemande = (code) => lire(STATUTS_DEMANDE, code || 'EN_ATTENTE');
+export const STATUTS_DEMANDE_PROPOSES = Object.entries(STATUTS_DEMANDE).map(([valeur, { libelle }]) => ({ valeur, libelle }));
+
+// Prêts (PretService) : un prêt sans statut enregistré est en cours
+const STATUTS_PRET = {
+    ACTIF: { libelle: 'En cours', niveau: 'info' },
+    REMBOURSE: { libelle: 'Remboursé', niveau: 'bon' }
+};
+export const statutPret = (code) => lire(STATUTS_PRET, code ? code.toUpperCase() : 'ACTIF');
+export const STATUTS_PRET_PROPOSES = Object.entries(STATUTS_PRET).map(([valeur, { libelle }]) => ({ valeur, libelle }));
+
+// Échéances (EcheanceService ; l'état se calcule avec etatEcheance de recouvrement.js)
+const STATUTS_ECHEANCE = {
+    A_VENIR: { libelle: 'À venir', niveau: 'neutre' },
+    EN_RETARD: { libelle: 'En retard', niveau: 'critique' },
+    PAYEE: { libelle: 'Payée', niveau: 'bon' }
+};
+export const statutEcheance = (code) => lire(STATUTS_ECHEANCE, code);
+
+// Relances des impayés (RelanceService) ; l'état de la promesse est calculé par le serveur (RelanceService.etatPromesse)
+const CANAUX_DE_RELANCE = { APPEL: 'Appel', SMS: 'SMS', VISITE: 'Visite', COURRIER: 'Courrier' };
+export const canalRelance = (code) => CANAUX_DE_RELANCE[code] ?? code ?? '—';
+/** Les canaux, dans l'ordre du serveur (RelanceService.CANAUX) : { valeur, libelle }. */
+export const CANAUX_RELANCE = Object.entries(CANAUX_DE_RELANCE).map(([valeur, libelle]) => ({ valeur, libelle }));
+
+const RESULTATS_DE_RELANCE = {
+    JOINT: 'Client joint',
+    INJOIGNABLE: 'Injoignable',
+    PROMESSE: 'Promesse de paiement',
+    REFUS: 'Refus de payer'
+};
+export const resultatRelance = (code) => RESULTATS_DE_RELANCE[code] ?? code ?? '—';
+/** Les résultats, dans l'ordre du serveur (RelanceService.RESULTATS) : { valeur, libelle }. */
+export const RESULTATS_RELANCE = Object.entries(RESULTATS_DE_RELANCE).map(([valeur, libelle]) => ({ valeur, libelle }));
+
+const ETATS_PROMESSE = {
+    A_VENIR: { libelle: 'Promesse à venir', niveau: 'info' },
+    TENUE: { libelle: 'Promesse tenue', niveau: 'bon' },
+    NON_TENUE: { libelle: 'Promesse non tenue', niveau: 'critique' }
+};
+export const etatPromesse = (code) => lire(ETATS_PROMESSE, code);
+
+// Fraude (ReglesFraude, AlerteFraude, DecisionHybride)
+const NIVEAUX_RISQUE = {
+    ELEVE: { libelle: 'Élevé', niveau: 'critique' },
+    MOYEN: { libelle: 'Moyen', niveau: 'attention' }
+};
+export const niveauRisque = (code) => lire(NIVEAUX_RISQUE, code);
+
+const STATUTS_ALERTE = {
+    Nouvelle: { libelle: 'Nouvelle', niveau: 'attention' },
+    'En revue': { libelle: 'En revue', niveau: 'info' },
+    Confirmée: { libelle: 'Fraude confirmée', niveau: 'critique' },
+    'Faux positif': { libelle: 'Faux positif', niveau: 'bon' }
+};
+export const statutAlerte = (code) => lire(STATUTS_ALERTE, code);
+
+const ORIGINES = { REGLES: 'Règles', ML: 'Modèle', 'REGLES+ML': 'Règles et modèle' };
+export const origineDetection = (code) => ORIGINES[code] ?? code ?? '—';
+
+const MODELES = { ANOMALIE: 'Détecteur d’anomalies', SUPERVISE: 'Modèle supervisé' };
+export const typeModele = (code) => MODELES[code] ?? code ?? '—';
+
 // Le direct (useDirect)
 const DIRECTS = {
     connexion: { libelle: 'Direct : connexion…', niveau: 'attention' },

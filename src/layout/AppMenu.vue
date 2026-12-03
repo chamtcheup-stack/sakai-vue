@@ -1,16 +1,16 @@
 <script setup>
-import { pagesPour } from '@/navigation';
+import { menuPour } from '@/navigation';
 import { peut } from '@/service/session';
 import { computed } from 'vue';
 import AppMenuItem from './AppMenuItem.vue';
 
-// Le menu suit les permissions reçues du serveur : une page non permise n'y apparaît pas
-const menu = computed(() => [
-    {
-        label: 'Tableaux de bord',
-        items: pagesPour(peut).map((page) => ({ label: page.titre, icon: `pi-fw ${page.icone}`, to: page.chemin }))
-    }
-]);
+// Le menu suit les permissions reçues du serveur : une page non permise n'y apparaît pas, une section vide non plus
+const menu = computed(() =>
+    menuPour(peut).map((section) => ({
+        label: section.titre,
+        items: section.pages.map((page) => ({ label: page.titre, icon: `pi-fw ${page.icone}`, to: page.chemin }))
+    }))
+);
 </script>
 
 <template>
