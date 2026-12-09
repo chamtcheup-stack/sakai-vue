@@ -20,6 +20,15 @@ describe('useFormulaire', () => {
         expect(message.value).toBe('');
     });
 
+    it('garde la liste des problèmes d’un refus, puis la vide au nouvel essai', async () => {
+        const { envoyer, message, problemes } = useFormulaire();
+        await envoyer(() => Promise.reject(new ErreurApi(409, 'Activation refusée', {}, ['Principe des quatre yeux : demande à un autre utilisateur.'])));
+        expect(message.value).toBe('Activation refusée');
+        expect(problemes.value).toEqual(['Principe des quatre yeux : demande à un autre utilisateur.']);
+        expect(await envoyer(() => Promise.resolve())).toBe(true);
+        expect(problemes.value).toEqual([]);
+    });
+
     it('n’envoie pas deux fois pendant un envoi', async () => {
         const { envoyer } = useFormulaire();
         let fin;

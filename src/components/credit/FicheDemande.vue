@@ -1,5 +1,6 @@
 <script setup>
 import Champ from '@/components/Champ.vue';
+import AnnulationDemande from '@/components/credit/AnnulationDemande.vue';
 import ComptesDuClient from '@/components/credit/ComptesDuClient.vue';
 import Statut from '@/components/Statut.vue';
 import { ErreurApi } from '@/service/erreurs';
@@ -14,7 +15,8 @@ import { computed, reactive, ref, watch } from 'vue';
  * La fiche d'une demande de prêt : le client, le produit et ses bornes, le montant, la durée et le motif du client ;
  * l'éligibilité chiffrée par le serveur tant que la demande est en attente ; la décision ensuite (et, accordée, son
  * prêt). Les Engagements accordent le prêt (fonds versés sur un compte actif du client) ou refusent la demande avec un
- * motif que le client lira. Les Finances et l'administrateur lisent seulement.
+ * motif que le client lira. Le Secrétariat lit l'éligibilité et annule une demande en attente, avec un motif, quand le
+ * client la retire. Les Finances et l'administrateur lisent seulement.
  */
 const props = defineProps({ idDemande: { type: Number, required: true } });
 const emit = defineEmits(['fermer', 'modifie']);
@@ -33,6 +35,7 @@ let numero = 0;
 // Une ancienne demande sans statut enregistré est en attente (règle du serveur)
 const enAttente = computed(() => !!demande.value && (!demande.value.statut || demande.value.statut === 'EN_ATTENTE'));
 const decideur = computed(() => peut('DECIDER_DEMANDES') && enAttente.value);
+const annulable = computed(() => peut('SAISIR_DEMANDES') && enAttente.value);
 const raisonSansAccord = computed(() => {
     if (erreurEligibilite.value) {
         return 'Vous ne pourrez accorder ce prêt qu’une fois son éligibilité lue.';
@@ -190,6 +193,22 @@ async function refuser() {
         await apresRefus(refus, refusRefus);
     }
 }
+
+// ----- Annuler (Secrétariat) : la fiche se relit, la liste aussi -----
+const annulation = ref(false);
+
+function ouvrirAnnulation() {
+    alerte.value = '';
+    reussite.value = '';
+    annulation.value = true;
+}
+
+async function apresAnnulation() {
+    pretAccorde.value = null;
+    reussite.value = 'Demande annulée.';
+    emit('modifie');
+    await charger();
+}
 </script>
 
 <template>
@@ -210,6 +229,7 @@ async function refuser() {
                 </div>
                 <small v-if="raisonSansAccord" id="raison-sans-accord" class="text-muted-color">{{ raisonSansAccord }}</small>
             </div>
+            <Button v-if="annulable" label="Annuler la demande" icon="pi pi-ban" outlined severity="danger" @click="ouvrirAnnulation" />
         </div>
 
         <Message v-if="reussite" severity="success" icon="pi pi-check-circle">
@@ -375,6 +395,8 @@ async function refuser() {
                 <Button type="submit" form="formulaire-refus" label="Confirmer le refus" icon="pi pi-times" severity="danger" :loading="occupeRefus" />
             </template>
         </Dialog>
+
+        <AnnulationDemande v-if="demande && peut('SAISIR_DEMANDES')" v-model:visible="annulation" :demande="demande" @annulee="apresAnnulation" @perimee="charger" />
     </section>
 </template>
 

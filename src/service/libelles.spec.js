@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { CANAUX_RELANCE, canalRelance, etatPromesse, RESULTATS_RELANCE, resultatRelance, statutDemande, statutEcheance, statutPret, STATUTS_DEMANDE_PROPOSES, STATUTS_PRET_PROPOSES } from './libelles';
+import {
+    CANAUX_RELANCE,
+    canalRelance,
+    CHAMPS_A_TROUVER,
+    etatControle,
+    etatPromesse,
+    libelleChamp,
+    RESULTATS_RELANCE,
+    resultatRelance,
+    statutDemande,
+    statutEcheance,
+    statutDocument,
+    statutPret,
+    STATUTS_DEMANDE_PROPOSES,
+    STATUTS_DOCUMENT_PROPOSES,
+    STATUTS_PRET_PROPOSES,
+    TYPES_GARANTIE,
+    actionJournalModele,
+    algorithmeModele,
+    statutModele,
+    STATUTS_MODELE_PROPOSES,
+    TYPES_MODELE_PROPOSES
+} from './libelles';
 
 describe('libellés du crédit', () => {
     it('écrit les statuts des demandes de prêt en clair', () => {
@@ -21,6 +43,10 @@ describe('libellés du crédit', () => {
             { valeur: 'ACTIF', libelle: 'En cours' },
             { valeur: 'REMBOURSE', libelle: 'Remboursé' }
         ]);
+    });
+
+    it('propose les types de garantie courants, dans l’ordre', () => {
+        expect(TYPES_GARANTIE).toEqual(['Hypothèque', 'Caution personnelle', 'Nantissement de compte', 'Gage de véhicule', 'Assurance décès-invalidité']);
     });
 
     it('écrit l’état des échéances', () => {
@@ -50,5 +76,68 @@ describe('libellés du crédit', () => {
             { valeur: 'PROMESSE', libelle: 'Promesse de paiement' },
             { valeur: 'REFUS', libelle: 'Refus de payer' }
         ]);
+    });
+});
+
+describe('libellés des documents', () => {
+    it('écrit les statuts des documents en clair', () => {
+        expect(statutDocument('EN_ATTENTE')).toEqual({ libelle: 'En attente', niveau: 'attention' });
+        expect(statutDocument('INCOMPLET')).toEqual({ libelle: 'Incomplet', niveau: 'serieux' });
+        expect(statutDocument('ECHEC_LECTURE')).toEqual({ libelle: 'Illisible', niveau: 'critique' });
+        expect(statutDocument('VALIDE')).toEqual({ libelle: 'Validé', niveau: 'bon' });
+        expect(statutDocument('REJETE')).toEqual({ libelle: 'Rejeté', niveau: 'neutre' });
+        expect(statutDocument('ARCHIVE')).toEqual({ libelle: 'ARCHIVE', niveau: 'neutre' });
+        expect(statutDocument(null)).toEqual({ libelle: 'En attente', niveau: 'attention' });
+        expect(STATUTS_DOCUMENT_PROPOSES.map((s) => s.valeur)).toEqual(['A_VERIFIER', 'EN_ATTENTE', 'INCOMPLET', 'ECHEC_LECTURE', 'VALIDE', 'REJETE', 'TOUS']);
+        expect(STATUTS_DOCUMENT_PROPOSES[0]).toEqual({ valeur: 'A_VERIFIER', libelle: 'À vérifier' });
+        expect(STATUTS_DOCUMENT_PROPOSES.at(-1)).toEqual({ valeur: 'TOUS', libelle: 'Tous' });
+    });
+
+    it('nomme le contrôle avec la fiche et les champs lus', () => {
+        expect(etatControle('CONCORDE')).toEqual({ libelle: 'Concorde', niveau: 'bon' });
+        expect(etatControle('DIFFERE')).toEqual({ libelle: 'Diffère', niveau: 'critique' });
+        expect(etatControle('NON_LU')).toEqual({ libelle: 'Non lu', niveau: 'neutre' });
+        expect(etatControle('A_VERIFIER')).toEqual({ libelle: 'À vérifier à l’œil', niveau: 'attention' });
+        expect(['nom', 'prenom', 'montant', 'date', 'date_naissance', 'typeDocument', 'numerocni'].map(libelleChamp)).toEqual(['Nom', 'Prénom', 'Montant', 'Date', 'Date de naissance', 'Type de document', 'numerocni']);
+        expect(CHAMPS_A_TROUVER).toEqual([
+            { valeur: 'nom', libelle: 'Nom' },
+            { valeur: 'prenom', libelle: 'Prénom' },
+            { valeur: 'montant', libelle: 'Montant' },
+            { valeur: 'date', libelle: 'Date' },
+            { valeur: 'date_naissance', libelle: 'Date de naissance' }
+        ]);
+    });
+});
+
+describe('libellés des modèles de fraude', () => {
+    it('écrit les statuts des modèles en clair', () => {
+        expect(statutModele('CANDIDAT')).toEqual({ libelle: 'Candidat', niveau: 'attention' });
+        expect(statutModele('ACTIF')).toEqual({ libelle: 'Actif', niveau: 'bon' });
+        expect(statutModele('RETIRE')).toEqual({ libelle: 'Retiré', niveau: 'neutre' });
+        expect(statutModele('REJETE')).toEqual({ libelle: 'Rejeté', niveau: 'neutre' });
+        expect(statutModele('ARCHIVE')).toEqual({ libelle: 'ARCHIVE', niveau: 'neutre' });
+    });
+
+    it('propose les filtres du registre, « Tous » d’abord', () => {
+        expect(STATUTS_MODELE_PROPOSES).toEqual([
+            { valeur: 'TOUS', libelle: 'Tous' },
+            { valeur: 'CANDIDAT', libelle: 'Candidats' },
+            { valeur: 'ACTIF', libelle: 'Actifs' },
+            { valeur: 'RETIRE', libelle: 'Retirés' },
+            { valeur: 'REJETE', libelle: 'Rejetés' }
+        ]);
+        expect(TYPES_MODELE_PROPOSES).toEqual([
+            { valeur: 'TOUS', libelle: 'Tous' },
+            { valeur: 'ANOMALIE', libelle: 'Détecteur d’anomalies' },
+            { valeur: 'SUPERVISE', libelle: 'Modèle supervisé' }
+        ]);
+    });
+
+    it('nomme les algorithmes et les actions du journal', () => {
+        expect(algorithmeModele('IsolationForest')).toBe('Forêt d’isolement');
+        expect(algorithmeModele('HistGradientBoostingClassifier')).toBe('Gradient boosting');
+        expect(algorithmeModele('RandomForestClassifier')).toBe('RandomForestClassifier');
+        expect(algorithmeModele(null)).toBe('—');
+        expect(['ENTRAINEMENT', 'ACTIVATION', 'REMPLACEMENT', 'RETRAIT', 'REJET', 'AUTRE'].map(actionJournalModele)).toEqual(['Entraînement', 'Activation', 'Remplacement', 'Retrait', 'Rejet', 'AUTRE']);
     });
 });

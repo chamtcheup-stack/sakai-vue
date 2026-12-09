@@ -1,6 +1,7 @@
 <script setup>
+import SignalementPeuFiables from '@/components/documents/SignalementPeuFiables.vue';
 import { ErreurApi } from '@/service/erreurs';
-import { dateHeure, decimal } from '@/service/format';
+import { dateHeure } from '@/service/format';
 import { http } from '@/service/http';
 import { typeAlerte } from '@/service/libelles';
 import { peut } from '@/service/session';
@@ -19,9 +20,6 @@ const emit = defineEmits(['actualiser']);
 
 const toast = useToast();
 const traitement = ref(false);
-const detection = ref(false);
-const seuil = ref(60);
-const resultat = ref(null);
 
 const enAttente = computed(() => props.donnees?.enAttente ?? []);
 const envoyees = computed(() => props.donnees?.envoyees ?? []);
@@ -51,16 +49,6 @@ const traiter = () =>
         () => http.post('/dashboard/alertes/traiter'),
         (reponse) => {
             toast.add({ severity: 'success', summary: 'File traitée', detail: `${reponse.nombre} alerte(s) notifiée(s).`, life: 5000 });
-            emit('actualiser');
-        }
-    );
-
-const detecter = () =>
-    lancer(
-        detection,
-        () => http.post('/dashboard/alertes/detecter-anomalies', null, { params: { seuil: seuil.value } }),
-        (reponse) => {
-            resultat.value = reponse;
             emit('actualiser');
         }
     );
@@ -114,21 +102,7 @@ const detecter = () =>
                     </tbody>
                 </table>
 
-                <form v-if="peut('DETECTER_ANOMALIES')" class="flex flex-col gap-3 border-t border-surface pt-4" @submit.prevent="detecter">
-                    <h3>Documents peu fiables</h3>
-                    <label for="seuil" class="text-sm">Signaler les documents lus avec une confiance inférieure à (sur 100)</label>
-                    <div class="flex gap-2">
-                        <!-- Largeur sur un cadre : le champ de PrimeVue ignore celle qu'on lui donne directement -->
-                        <div class="w-32 flex-none">
-                            <InputNumber v-model="seuil" input-id="seuil" :min="0" :max="100" :max-fraction-digits="1" show-buttons fluid />
-                        </div>
-                        <Button type="submit" label="Chercher" icon="pi pi-search" severity="secondary" outlined :loading="detection" />
-                    </div>
-                    <p v-if="resultat" class="text-sm" aria-live="polite">{{ resultat.documentsAnalyses }} document(s) analysé(s), {{ resultat.suspects.length }} sous le seuil, {{ resultat.nouvellesAlertes }} nouvelle(s) alerte(s).</p>
-                    <ul v-if="resultat?.suspects.length" class="m-0 pl-5 text-sm">
-                        <li v-for="doc in resultat.suspects.slice(0, 10)" :key="doc.idDocument">{{ doc.nomFichier }} · confiance {{ decimal(doc.scoreConfiance) }}</li>
-                    </ul>
-                </form>
+                <SignalementPeuFiables v-if="peut('DETECTER_ANOMALIES')" class="border-t border-surface pt-4" @signale="emit('actualiser')" />
             </section>
         </div>
 

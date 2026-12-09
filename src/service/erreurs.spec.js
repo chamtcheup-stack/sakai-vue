@@ -33,6 +33,15 @@ describe('versErreurApi', () => {
         expect(versErreurApi(reponse(418, '')).message).toBe('Une erreur inattendue est survenue.');
     });
 
+    it('garde la liste des problèmes d’un refus', () => {
+        const erreur = versErreurApi(reponse(409, { erreur: 'Activation refusée', problemes: ['Principe des quatre yeux : demandez à un autre utilisateur.'] }));
+        expect(erreur.message).toBe('Activation refusée');
+        expect(erreur.problemes).toEqual(['Principe des quatre yeux : demandez à un autre utilisateur.']);
+        expect(versErreurApi(reponse(400, { erreur: 'Montant invalide' })).problemes).toEqual([]);
+        expect(versErreurApi(reponse(409, { erreur: 'Refus', problemes: 'pas une liste' })).problemes).toEqual([]);
+        expect(new ErreurApi(400, 'Refus').problemes).toEqual([]);
+    });
+
     it('laisse une ErreurApi telle quelle', () => {
         const erreur = new ErreurApi(400, 'Déjà traduite');
         expect(versErreurApi(erreur)).toBe(erreur);

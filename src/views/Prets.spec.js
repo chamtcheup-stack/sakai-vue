@@ -178,6 +178,26 @@ async function saisirNombre(id, valeur) {
     await flushPromises();
 }
 
+async function choisirDate(id, valeur) {
+    composant('DatePicker', id).vm.$emit('update:modelValue', valeur);
+    await flushPromises();
+}
+
+const composant = (nom, id) => page.findAllComponents({ name: nom }).find((c) => c.props('inputId') === id);
+
+// ----- Garanties : la fenêtre d'ajout et de modification -----
+const TYPES = ['Hypothèque', 'Caution personnelle', 'Nantissement de compte', 'Gage de véhicule', 'Assurance décès-invalidité'];
+const AVAL = { idGarantie: 3, typeGarantie: 'Aval bancaire', description: null, valeurEstimee: 1000000, dateEvaluation: '2026-09-12' };
+const texteGarantie = () => simple(ecran.find('#formulaire-garantie').text());
+
+/** Type, description, valeur et date valables. */
+async function remplirGarantie(type = 'Gage de véhicule', description = 'Toyota Corolla LT 123 AB', valeur = 3500000, jour = new Date(2026, 11, 3)) {
+    await ecran.find('#type-garantie').setValue(type);
+    await ecran.find('#description-garantie').setValue(description);
+    await saisirNombre('valeur-garantie', valeur);
+    await choisirDate('date-garantie', jour);
+}
+
 async function choisirClient(id, client) {
     page.findAllComponents({ name: 'ChoixClient' })
         .find((c) => c.props('inputId') === id)
@@ -405,6 +425,123 @@ describe('page Prêts et échéances', () => {
     it('fiche : un prêt sans relance le dit', async () => {
         await ouvrir(ADMIN, {}, '/prets?pret=9');
         expect(simple(ecran.find('#historique-relances').text())).toContain('Aucune relance pour ce prêt.');
+    });
+
+    it('Engagements : ajoute une garantie à un prêt en cours', async () => {
+        // 00 h 30 le 9 décembre : à cette heure, toISOString donnerait la veille (heure de Douala)
+        vi.setSystemTime(new Date(2026, 11, 9, 0, 30, 0));
+        const AJOUTEE = { idGarantie: 2, typeGarantie: 'Gage de véhicule', description: 'Toyota Corolla LT 123 AB', valeurEstimee: 3500000, dateEvaluation: '2026-12-09' };
+        let lectures = 0;
+        await ouvrir(
+            ENGAGEMENTS,
+            { 'GET /garanties/pret/9': () => ({ donnees: ++lectures === 1 ? [...GARANTIES, AVAL] : [...GARANTIES, AVAL, AJOUTEE] }), 'POST /garanties': { statut: 201, donnees: { ...AJOUTEE, pret: { idPret: 9 } } } },
+            '/prets?pret=9'
+        );
+        await cliquer('Ajouter une garantie');
+        // Les types courants, puis ceux du prêt, sans doublon
+        expect(ecran.findAll('#types-garantie option').map((o) => o.attributes('value'))).toEqual([...TYPES, 'Aval bancaire']);
+        expect(ecran.find('#type-garantie').attributes('maxlength')).toBe('255');
+        expect(ecran.find('#description-garantie').attributes('maxlength')).toBe('255');
+        expect(composant('DatePicker', 'date-garantie').props('maxDate')).toEqual(new Date(2026, 11, 9));
+        expect(composant('DatePicker', 'date-garantie').props('manualInput')).toBe(false);
+
+        await remplirGarantie('  Gage de véhicule  ', '  Toyota Corolla LT 123 AB  ', 3500000, new Date(2026, 11, 9));
+        await envoyer('#formulaire-garantie');
+
+        expect(appelsA('POST /garanties')).toHaveLength(1);
+        expect(appelsA('POST /garanties')[0].corps).toEqual({ typeGarantie: 'Gage de véhicule', description: 'Toyota Corolla LT 123 AB', valeurEstimee: 3500000, dateEvaluation: '2026-12-09', pret: { idPret: 9 } });
+        expect(ecran.find('#formulaire-garantie').exists()).toBe(false);
+        expect(lectures).toBe(2);
+        expect(simple(page.find('#fiche-pret').text())).toContain('Toyota Corolla LT 123 AB');
+    });
+
+    it('modifie une garantie : champs préremplis, PUT sur son numéro', async () => {
+        const MODIFIEE = { ...GARANTIES[0], description: null, valeurEstimee: 5500000, dateEvaluation: '2026-12-01' };
+        let lectures = 0;
+        await ouvrir(ENGAGEMENTS, { 'GET /garanties/pret/9': () => ({ donnees: ++lectures === 1 ? GARANTIES : [MODIFIEE] }), 'PUT /garanties/1': { donnees: MODIFIEE } }, '/prets?pret=9');
+        await cliquer('Modifier');
+        expect(ecran.find('#type-garantie').element.value).toBe('Hypothèque');
+        expect(ecran.find('#description-garantie').element.value).toBe('Terrain titré à Kotto');
+        expect(composant('InputNumber', 'valeur-garantie').props('modelValue')).toBe(5000000);
+        expect(composant('DatePicker', 'date-garantie').props('modelValue')).toEqual(new Date(2026, 8, 10));
+
+        await ecran.find('#description-garantie').setValue('   ');
+        await saisirNombre('valeur-garantie', 5500000);
+        await choisirDate('date-garantie', new Date(2026, 11, 1));
+        await envoyer('#formulaire-garantie');
+
+        expect(appelsA('POST /garanties')).toHaveLength(0);
+        expect(appelsA('PUT /garanties/1')).toHaveLength(1);
+        expect(appelsA('PUT /garanties/1')[0].corps).toEqual({ typeGarantie: 'Hypothèque', description: null, valeurEstimee: 5500000, dateEvaluation: '2026-12-01', pret: { idPret: 9 } });
+        expect(ecran.find('#formulaire-garantie').exists()).toBe(false);
+        expect(lectures).toBe(2);
+        expect(simple(page.find('#fiche-pret').text())).toContain('5 500 000 FCFA');
+    });
+
+    it('champs obligatoires, sans rien envoyer', async () => {
+        await ouvrir(ENGAGEMENTS, {}, '/prets?pret=9');
+        await cliquer('Ajouter une garantie');
+        await envoyer('#formulaire-garantie');
+        for (const attendu of ['Le type de garantie est obligatoire.', 'La valeur estimée doit être plus grande que zéro.', 'La date d’évaluation est obligatoire.']) {
+            expect(texteGarantie()).toContain(attendu);
+        }
+
+        await ecran.find('#type-garantie').setValue('   ');
+        await saisirNombre('valeur-garantie', 0);
+        await choisirDate('date-garantie', new Date(2026, 11, 3));
+        await envoyer('#formulaire-garantie');
+        expect(simple(ecran.find('#type-garantie-erreur').text())).toBe('Le type de garantie est obligatoire.');
+        expect(simple(ecran.find('#valeur-garantie-erreur').text())).toBe('La valeur estimée doit être plus grande que zéro.');
+        expect(ecran.find('#date-garantie-erreur').exists()).toBe(false);
+        expect(appelsA('POST /garanties')).toHaveLength(0);
+    });
+
+    it('erreurs du serveur sous leur champ ; celle du prêt en haut de la fenêtre, la fiche relue', async () => {
+        const futur = 'La date d’évaluation ne peut pas être dans le futur.';
+        const rembourse = 'Le prêt n° 9 est remboursé : ses garanties ne changent plus.';
+        const reponses = [
+            { statut: 400, donnees: { erreur: futur, champs: { dateEvaluation: futur } } },
+            { statut: 400, donnees: { erreur: rembourse, champs: { pret: rembourse } } }
+        ];
+        let envois = 0;
+        let lecturesPret = 0;
+        await ouvrir(ENGAGEMENTS, { 'POST /garanties': () => reponses[envois++], 'GET /prets/9': () => ({ donnees: ++lecturesPret === 1 ? PRET : { ...PRET, statut: 'REMBOURSE' } }) }, '/prets?pret=9');
+        await cliquer('Ajouter une garantie');
+        await remplirGarantie();
+        await envoyer('#formulaire-garantie');
+        expect(simple(ecran.find('#date-garantie-erreur').text())).toBe(futur);
+        expect(ecran.find('#formulaire-garantie').exists()).toBe(true);
+        expect(lecturesPret).toBe(1);
+
+        await choisirDate('date-garantie', new Date(2026, 11, 2));
+        expect(ecran.find('#date-garantie-erreur').exists()).toBe(false);
+        await envoyer('#formulaire-garantie');
+        expect(texteGarantie()).toContain(rembourse);
+        expect(lecturesPret).toBe(2);
+        expect(simple(page.find('#fiche-pret').text())).toContain('Prêt remboursé : ses garanties ne changent plus.');
+        expect(bouton('Ajouter une garantie')).toBeUndefined();
+    });
+
+    it('prêt remboursé : ni Ajouter ni Modifier, et la phrase', async () => {
+        await ouvrir(ENGAGEMENTS, { 'GET /prets/7': { donnees: REMBOURSE }, 'GET /echeances/pret/7': { donnees: [] }, 'GET /garanties/pret/7': { donnees: GARANTIES }, 'GET /prets/7/relances': { donnees: [] } }, '/prets?pret=7');
+        const fiche = simple(page.find('#fiche-pret').text());
+        expect(fiche).toContain('Hypothèque');
+        expect(fiche).toContain('Prêt remboursé : ses garanties ne changent plus.');
+        expect(bouton('Ajouter une garantie')).toBeUndefined();
+        expect(bouton('Modifier')).toBeUndefined();
+    });
+
+    it('Finances et administrateur : garanties en lecture seule', async () => {
+        for (const droits of [FINANCES, ADMIN]) {
+            await ouvrir(droits, {}, '/prets?pret=9');
+            const fiche = simple(page.find('#fiche-pret').text());
+            expect(fiche).toContain('Terrain titré à Kotto');
+            expect(fiche).not.toContain('ses garanties ne changent plus');
+            expect(bouton('Ajouter une garantie')).toBeUndefined();
+            expect(bouton('Modifier')).toBeUndefined();
+            fermer();
+        }
+        page = null;
     });
 
     it('n’a aucun bouton pour supprimer', async () => {

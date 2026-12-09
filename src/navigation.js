@@ -1,6 +1,7 @@
 /**
- * Le plan du site du personnel, en plus de la connexion : deux tableaux de bord (choix validé le 2026-11-28), quatre
- * pages de la banque au quotidien et trois pages du crédit (conceptions du 2026-12-03).
+ * Le plan du site du personnel, en plus de la connexion : deux tableaux de bord (choix validé le 2026-11-28) et les
+ * modèles de fraude (2026-12-08), les pages de la banque au quotidien (2026-12-03, documents le 2026-12-04) et trois
+ * pages du crédit (conceptions du 2026-12-03).
  *
  * Chaque page dit quelles permissions l'ouvrent (une seule suffit) : ce sont celles du serveur, reçues par GET /api/moi
  * (classe UtilisateurAutorise). Le menu ne peut donc pas promettre plus que ce que le serveur permet.
@@ -36,6 +37,15 @@ export const PAGES = [
         droits: ['CONSULTER_MIGRATION'],
         section: 'tableaux',
         resume: 'Migration vers le cloud, journal des opérations, alertes techniques, comptes du personnel et connexions.'
+    },
+    {
+        nom: 'modeles',
+        chemin: '/modeles-fraude',
+        titre: 'Modèles de fraude',
+        icone: 'pi pi-microchip-ai',
+        droits: ['GERER_MODELES'],
+        section: 'tableaux',
+        resume: 'Apprentissage de la fraude : entraînement, activation à quatre yeux, retrait et surveillance.'
     },
     {
         nom: 'sce',
@@ -81,6 +91,15 @@ export const PAGES = [
         droits: ['CONSULTER_FRAUDE'],
         section: 'quotidien',
         resume: 'Alertes de fraude en direct, prise en charge et décision.'
+    },
+    {
+        nom: 'documents',
+        chemin: '/documents',
+        titre: 'Documents',
+        icone: 'pi pi-file',
+        droits: ['CONSULTER_DOCUMENTS'],
+        section: 'quotidien',
+        resume: 'Pièces des clients : dépôt, lecture automatique et vérification.'
     },
     {
         nom: 'demandes',

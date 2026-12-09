@@ -2,14 +2,16 @@
  * Une erreur de l'API, sous une forme unique pour toutes les pages.
  *
  * Le serveur répond {"erreur": "...", "erreurs": [...], "champs": {"montant": "..."}} ; champs dit quel champ du
- * formulaire est en cause. statut vaut 0 quand le serveur n'a pas répondu.
+ * formulaire est en cause. statut vaut 0 quand le serveur n'a pas répondu. Le service d'apprentissage ajoute parfois
+ * "problemes" (les raisons d'une activation refusée) : la liste est gardée pour être affichée sous le message.
  */
 export class ErreurApi extends Error {
-    constructor(statut, message, champs = {}) {
+    constructor(statut, message, champs = {}, problemes = []) {
         super(message);
         this.name = 'ErreurApi';
         this.statut = statut;
         this.champs = champs;
+        this.problemes = problemes;
     }
 }
 
@@ -37,5 +39,5 @@ export function versErreurApi(erreur) {
         return new ErreurApi(0, MESSAGES[0]);
     }
     const message = statut === 403 ? MESSAGES[403] : corps.erreur || MESSAGES[statut] || 'Une erreur inattendue est survenue.';
-    return new ErreurApi(statut, message, corps.champs ?? {});
+    return new ErreurApi(statut, message, corps.champs ?? {}, Array.isArray(corps.problemes) ? corps.problemes : []);
 }

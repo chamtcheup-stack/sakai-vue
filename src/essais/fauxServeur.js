@@ -3,13 +3,16 @@ import { http } from '@/service/http';
 
 /**
  * Remplace le serveur pendant un test. « reponses » : { 'GET /moi': { statut, donnees, entetes } ou fonction }.
- * Une adresse absente répond 404. Rend la liste des appels reçus, avec leur corps, leurs paramètres et leur jeton.
+ * Une adresse absente répond 404. Rend la liste des appels reçus, avec leur corps, leurs paramètres, leur jeton et, s'il
+ * n'est pas celui du client HTTP, leur délai d'attente.
  */
 export function fauxServeur(reponses) {
     const appels = [];
     http.defaults.adapter = async (config) => {
         const cle = `${config.method.toUpperCase()} ${config.url}`;
-        const appel = { cle, corps: config.data ? JSON.parse(config.data) : null, jeton: config.headers.get('Authorization') ?? null, ...(config.params ? { params: config.params } : {}) };
+        // Un envoi de fichiers (FormData) est gardé tel quel ; un délai d'attente autre que celui du client HTTP est noté
+        const corps = config.data instanceof FormData ? config.data : config.data ? JSON.parse(config.data) : null;
+        const appel = { cle, corps, jeton: config.headers.get('Authorization') ?? null, ...(config.params ? { params: config.params } : {}), ...(config.timeout !== http.defaults.timeout ? { delai: config.timeout } : {}) };
         appels.push(appel);
         const prevue = reponses[cle] ?? { statut: 404 };
         const { statut = 200, donnees = null, entetes = {} } = typeof prevue === 'function' ? await prevue(appel) : prevue;

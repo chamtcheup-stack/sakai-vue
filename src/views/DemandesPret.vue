@@ -1,6 +1,7 @@
 <script setup>
 import ChoixClient from '@/components/ChoixClient.vue';
 import FicheDemande from '@/components/credit/FicheDemande.vue';
+import NouvelleDemande from '@/components/credit/NouvelleDemande.vue';
 import Statut from '@/components/Statut.vue';
 import Tuile from '@/components/Tuile.vue';
 import { ErreurApi } from '@/service/erreurs';
@@ -16,7 +17,8 @@ import { useRoute, useRouter } from 'vue-router';
  * Les demandes de prêt déposées par les clients : en attente par défaut (la plus ancienne d'abord, comme une file),
  * filtrées par statut et par client, avec le nombre de demandes en attente, accordées et refusées. La fiche d'une
  * demande s'ouvre par l'adresse (/demandes-pret?demande=12) ; /demandes-pret?client=5 montre les demandes d'un client.
- * Les Engagements accordent ou refusent ; les Finances et l'administrateur lisent.
+ * Les Engagements accordent ou refusent ; le Secrétariat saisit une demande au nom d'un client (« Nouvelle demande »,
+ * choix « A » du 2026-12-08) sans la décider ; les Finances et l'administrateur lisent.
  */
 const route = useRoute();
 const router = useRouter();
@@ -113,6 +115,26 @@ function apresDecision() {
     chargerChiffres();
 }
 
+// ----- Nouvelle demande (Secrétariat) : la demande déposée s'ouvre, la liste et les chiffres se relisent -----
+const saisie = ref(false);
+
+function apresDepot(demande) {
+    apresDecision();
+    if (demande?.idDemande) {
+        router.push({ query: { ...route.query, demande: demande.idDemande } });
+    }
+}
+
+const introduction = computed(() => {
+    if (peut('DECIDER_DEMANDES')) {
+        return 'Les demandes des clients : éligibilité, octroi ou refus motivé.';
+    }
+    if (peut('SAISIR_DEMANDES')) {
+        return 'Les demandes des clients : saisie et annulation. La décision revient aux Engagements.';
+    }
+    return 'Les demandes des clients et leur décision, en lecture.';
+});
+
 watch(
     () => filtres.statut,
     (statut) => {
@@ -138,8 +160,9 @@ onMounted(() => {
         <div class="page-entete">
             <div class="flex flex-col gap-1">
                 <h1>Demandes de prêt</h1>
-                <p>{{ peut('DECIDER_DEMANDES') ? 'Les demandes des clients : éligibilité, octroi ou refus motivé.' : 'Les demandes des clients et leur décision, en lecture.' }}</p>
+                <p>{{ introduction }}</p>
             </div>
+            <Button v-if="peut('SAISIR_DEMANDES')" label="Nouvelle demande" icon="pi pi-plus" @click="saisie = true" />
         </div>
 
         <FicheDemande v-if="idDemande" :id-demande="idDemande" @fermer="sansParametre('demande')" @modifie="apresDecision" />
@@ -257,5 +280,7 @@ onMounted(() => {
                 </template>
             </div>
         </div>
+
+        <NouvelleDemande v-if="peut('SAISIR_DEMANDES')" v-model:visible="saisie" :client="client" @deposee="apresDepot" />
     </div>
 </template>

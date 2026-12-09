@@ -25,10 +25,10 @@ const noms = (permissions) => pagesPour(peutAvec(permissions)).map((page) => pag
 avecServeur('pages du personnel, avec les droits du serveur', () => {
     // Pour chaque rôle : ses pages, dans l'ordre du menu, et sa page d'accueil
     const attendu = {
-        ROLE_ADMIN: [['supervision', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'demandes', 'prets', 'recouvrement'], 'supervision'],
-        ROLE_ENGAGEMENTS: [['sce', 'clients', 'comptes', 'demandes', 'prets', 'recouvrement'], 'demandes'],
+        ROLE_ADMIN: [['supervision', 'modeles', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'documents', 'demandes', 'prets', 'recouvrement'], 'supervision'],
+        ROLE_ENGAGEMENTS: [['sce', 'clients', 'comptes', 'documents', 'demandes', 'prets', 'recouvrement'], 'demandes'],
         ROLE_FINANCES: [['sce', 'clients', 'comptes', 'guichet', 'demandes', 'prets', 'recouvrement'], 'guichet'],
-        ROLE_SECRETARIAT: [['sce', 'clients', 'comptes', 'fraude'], 'fraude'],
+        ROLE_SECRETARIAT: [['sce', 'clients', 'comptes', 'fraude', 'documents', 'demandes'], 'fraude'],
         ROLE_COMMUNICATION: [['sce', 'clients'], 'sce']
     };
 
@@ -52,10 +52,11 @@ avecServeur('pages du personnel, avec les droits du serveur', () => {
         ]);
         expect(menu('ROLE_ENGAGEMENTS')).toEqual([
             ['Tableaux de bord', ['sce']],
-            ['Banque au quotidien', ['clients', 'comptes']],
+            ['Banque au quotidien', ['clients', 'comptes', 'documents']],
             ['Crédit', ['demandes', 'prets', 'recouvrement']]
         ]);
-        expect(menu('ROLE_SECRETARIAT').map(([titre]) => titre)).not.toContain('Crédit');
+        // Le Secrétariat saisit les demandes de prêt (choix « A » du 2026-12-08) : la section Crédit, sans les prêts
+        expect(menu('ROLE_SECRETARIAT').find(([titre]) => titre === 'Crédit')).toEqual(['Crédit', ['demandes']]);
         expect(menu('ROLE_COMMUNICATION')).toEqual([
             ['Tableaux de bord', ['sce']],
             ['Banque au quotidien', ['clients']]
@@ -70,10 +71,12 @@ avecServeur('pages du personnel, avec les droits du serveur', () => {
 });
 
 describe('plan du site', () => {
-    it('a deux tableaux de bord, quatre pages de la banque au quotidien et trois pages du crédit', () => {
-        expect(PAGES.map((p) => p.nom)).toEqual(['supervision', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'demandes', 'prets', 'recouvrement']);
+    it('a trois tableaux de bord, cinq pages de la banque au quotidien et trois pages du crédit', () => {
+        expect(PAGES.map((p) => p.nom)).toEqual(['supervision', 'modeles', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'documents', 'demandes', 'prets', 'recouvrement']);
+        expect(PAGES.find((p) => p.nom === 'documents')).toMatchObject({ chemin: '/documents', titre: 'Documents', icone: 'pi pi-file', droits: ['CONSULTER_DOCUMENTS'], section: 'quotidien' });
         expect(SECTIONS.map((s) => s.titre)).toEqual(['Tableaux de bord', 'Banque au quotidien', 'Crédit']);
-        expect(PAGES.filter((p) => p.section === 'tableaux').map((p) => p.nom)).toEqual(['supervision', 'sce']);
+        expect(PAGES.filter((p) => p.section === 'tableaux').map((p) => p.nom)).toEqual(['supervision', 'modeles', 'sce']);
+        expect(PAGES.find((p) => p.nom === 'modeles')).toMatchObject({ chemin: '/modeles-fraude', titre: 'Modèles de fraude', icone: 'pi pi-microchip-ai', droits: ['GERER_MODELES'], section: 'tableaux' });
         expect(PAGES.filter((p) => p.section === 'credit').map((p) => [p.chemin, p.titre, p.droits])).toEqual([
             ['/demandes-pret', 'Demandes de prêt', ['CONSULTER_DEMANDES']],
             ['/prets', 'Prêts et échéances', ['CONSULTER_PRETS']],

@@ -106,9 +106,10 @@ function apresMotDePasse() {
                 <Button label="Retour à la liste" icon="pi pi-arrow-left" text size="small" class="self-start" @click="emit('fermer')" />
                 <h2 id="titre-fiche-client" class="break-words">{{ client?.nomComplet || 'Fiche du client' }}</h2>
                 <p v-if="client" class="text-muted-color">{{ client.typeClient || 'Client' }} · inscrit le {{ date(client.dateInscription) }}</p>
-                <p v-if="client && (peut('CONSULTER_DEMANDES') || peut('CONSULTER_PRETS'))" class="flex flex-wrap gap-x-4 gap-y-1">
+                <p v-if="client && (peut('CONSULTER_DEMANDES') || peut('CONSULTER_PRETS') || peut('CONSULTER_DOCUMENTS'))" class="flex flex-wrap gap-x-4 gap-y-1">
                     <router-link v-if="peut('CONSULTER_DEMANDES')" :to="{ path: '/demandes-pret', query: { client: client.idClient } }">Ses demandes de prêt</router-link>
                     <router-link v-if="peut('CONSULTER_PRETS')" :to="{ path: '/prets', query: { client: client.idClient } }">Ses prêts</router-link>
+                    <router-link v-if="peut('CONSULTER_DOCUMENTS')" :to="{ path: '/documents', query: { client: client.idClient } }">Ses documents</router-link>
                 </p>
             </div>
             <div v-if="client" class="flex flex-wrap gap-2">

@@ -129,6 +129,33 @@ const ETATS_PROMESSE = {
 };
 export const etatPromesse = (code) => lire(ETATS_PROMESSE, code);
 
+// Documents (DocumentService) : un document sans statut enregistré est en attente
+const STATUTS_DOCUMENT = {
+    EN_ATTENTE: { libelle: 'En attente', niveau: 'attention' },
+    INCOMPLET: { libelle: 'Incomplet', niveau: 'serieux' },
+    ECHEC_LECTURE: { libelle: 'Illisible', niveau: 'critique' },
+    VALIDE: { libelle: 'Validé', niveau: 'bon' },
+    REJETE: { libelle: 'Rejeté', niveau: 'neutre' }
+};
+export const statutDocument = (code) => lire(STATUTS_DOCUMENT, code || 'EN_ATTENTE');
+/** Le filtre de la page Documents : « À vérifier » (ni validé ni rejeté), chaque statut, puis « Tous ». */
+export const STATUTS_DOCUMENT_PROPOSES = [{ valeur: 'A_VERIFIER', libelle: 'À vérifier' }, ...Object.entries(STATUTS_DOCUMENT).map(([valeur, { libelle }]) => ({ valeur, libelle })), { valeur: 'TOUS', libelle: 'Tous' }];
+
+// Contrôle des champs lus avec la fiche du client (documents.js, controleClient)
+const ETATS_CONTROLE = {
+    CONCORDE: { libelle: 'Concorde', niveau: 'bon' },
+    DIFFERE: { libelle: 'Diffère', niveau: 'critique' },
+    NON_LU: { libelle: 'Non lu', niveau: 'neutre' },
+    A_VERIFIER: { libelle: 'À vérifier à l’œil', niveau: 'attention' }
+};
+export const etatControle = (code) => lire(ETATS_CONTROLE, code);
+
+// Champs lus sur un document (ExtracteurChamps) ; un champ imprévu garde son libellé nettoyé
+const CHAMPS_LUS = { nom: 'Nom', prenom: 'Prénom', montant: 'Montant', date: 'Date', date_naissance: 'Date de naissance', typeDocument: 'Type de document' };
+export const libelleChamp = (cle) => CHAMPS_LUS[cle] ?? cle;
+/** Les champs qu'un dépôt peut exiger (paramètre « requis »). */
+export const CHAMPS_A_TROUVER = ['nom', 'prenom', 'montant', 'date', 'date_naissance'].map((valeur) => ({ valeur, libelle: CHAMPS_LUS[valeur] }));
+
 // Fraude (ReglesFraude, AlerteFraude, DecisionHybride)
 const NIVEAUX_RISQUE = {
     ELEVE: { libelle: 'Élevé', niveau: 'critique' },
@@ -149,6 +176,29 @@ export const origineDetection = (code) => ORIGINES[code] ?? code ?? '—';
 
 const MODELES = { ANOMALIE: 'Détecteur d’anomalies', SUPERVISE: 'Modèle supervisé' };
 export const typeModele = (code) => MODELES[code] ?? code ?? '—';
+export const TYPES_MODELE_PROPOSES = [{ valeur: 'TOUS', libelle: 'Tous' }, ...Object.entries(MODELES).map(([valeur, libelle]) => ({ valeur, libelle }))];
+
+// Modèles de fraude du service d'apprentissage (registre)
+const STATUTS_MODELE = {
+    CANDIDAT: { libelle: 'Candidat', niveau: 'attention' },
+    ACTIF: { libelle: 'Actif', niveau: 'bon' },
+    RETIRE: { libelle: 'Retiré', niveau: 'neutre' },
+    REJETE: { libelle: 'Rejeté', niveau: 'neutre' }
+};
+export const statutModele = (code) => lire(STATUTS_MODELE, code);
+export const STATUTS_MODELE_PROPOSES = [
+    { valeur: 'TOUS', libelle: 'Tous' },
+    { valeur: 'CANDIDAT', libelle: 'Candidats' },
+    { valeur: 'ACTIF', libelle: 'Actifs' },
+    { valeur: 'RETIRE', libelle: 'Retirés' },
+    { valeur: 'REJETE', libelle: 'Rejetés' }
+];
+
+const ALGORITHMES = { IsolationForest: 'Forêt d’isolement', HistGradientBoostingClassifier: 'Gradient boosting' };
+export const algorithmeModele = (nom) => ALGORITHMES[nom] ?? nom ?? '—';
+
+const ACTIONS_JOURNAL_MODELE = { ENTRAINEMENT: 'Entraînement', ACTIVATION: 'Activation', REMPLACEMENT: 'Remplacement', RETRAIT: 'Retrait', REJET: 'Rejet' };
+export const actionJournalModele = (code) => ACTIONS_JOURNAL_MODELE[code] ?? code ?? '—';
 
 // Le direct (useDirect)
 const DIRECTS = {

@@ -2,7 +2,8 @@ import { reactive, ref, watch } from 'vue';
 import { ErreurApi } from './erreurs';
 
 /**
- * L'envoi d'un formulaire : bouton occupé, erreurs rangées champ par champ (celles du serveur), message général.
+ * L'envoi d'un formulaire : bouton occupé, erreurs rangées champ par champ (celles du serveur), message général, et la
+ * liste des problèmes qu'un refus peut détailler (« Activation refusée » : ce qui l'empêche).
  *
  *   const { occupe, erreurs, message, envoyer, suivre } = useFormulaire();
  *   suivre(saisie, { nom: 'nomUtilisateur' });               // corriger un champ efface son erreur
@@ -12,12 +13,14 @@ export function useFormulaire() {
     const occupe = ref(false);
     const erreurs = reactive({});
     const message = ref('');
+    const problemes = ref([]);
     /** Code HTTP du dernier refus, ou null. */
     const statut = ref(null);
 
     function vider() {
         Object.keys(erreurs).forEach((champ) => delete erreurs[champ]);
         message.value = '';
+        problemes.value = [];
         statut.value = null;
     }
 
@@ -38,6 +41,7 @@ export function useFormulaire() {
             Object.assign(erreurs, erreur.champs);
             // Une erreur déjà montrée sous son champ n'est pas répétée en haut du formulaire
             message.value = Object.keys(erreur.champs).length > 0 ? '' : erreur.message;
+            problemes.value = erreur.problemes ?? [];
             return false;
         } finally {
             occupe.value = false;
@@ -54,5 +58,5 @@ export function useFormulaire() {
         }
     }
 
-    return { occupe, erreurs, message, statut, envoyer, vider, suivre };
+    return { occupe, erreurs, message, problemes, statut, envoyer, vider, suivre };
 }

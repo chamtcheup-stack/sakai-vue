@@ -12,6 +12,7 @@ import DemandesPret from './DemandesPret.vue';
 const ENGAGEMENTS = ['CONSULTER_CLIENTS', 'CONSULTER_REVENUS', 'CONSULTER_COMPTES', 'CONSULTER_DEMANDES', 'DECIDER_DEMANDES', 'CONSULTER_PRETS', 'GERER_PRETS', 'CONSULTER_PRODUITS'];
 const FINANCES = ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'GERER_COMPTES', 'CONSULTER_OPERATIONS', 'FAIRE_OPERATIONS', 'CONSULTER_DEMANDES', 'CONSULTER_PRETS', 'ENCAISSER_ECHEANCES', 'CONSULTER_PRODUITS'];
 const ADMIN = ['CONSULTER_MIGRATION', 'CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_DEMANDES', 'CONSULTER_PRETS', 'CONSULTER_PRODUITS'];
+const SECRETARIAT = ['CONSULTER_CLIENTS', 'CONSULTER_REVENUS', 'GERER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_DOCUMENTS', 'CONSULTER_DEMANDES', 'SAISIR_DEMANDES', 'CONSULTER_PRODUITS'];
 
 const EN_ATTENTE = {
     idDemande: 4,
@@ -71,6 +72,7 @@ const ecran = new DOMWrapper(document.body);
 const simple = (texte) => texte.replace(/[\s\u00a0\u202f]+/g, ' ');
 let page;
 let appels;
+let routeur;
 
 async function ouvrir(droits, reponses = {}, adresse = '/demandes-pret') {
     appels = fauxServeur({
@@ -86,7 +88,7 @@ async function ouvrir(droits, reponses = {}, adresse = '/demandes-pret') {
     });
     await connecter(ESPACE_PERSONNEL, 'essai@exemple.test', 'secret-1');
     const vide = { render: () => null };
-    const router = createRouter({
+    routeur = createRouter({
         history: createMemoryHistory(),
         routes: [
             { path: '/demandes-pret', name: 'demandes', component: DemandesPret },
@@ -95,8 +97,8 @@ async function ouvrir(droits, reponses = {}, adresse = '/demandes-pret') {
             { path: '/prets', name: 'prets', component: vide }
         ]
     });
-    await router.push(adresse);
-    page = mount(DemandesPret, { global: { plugins: [PrimeVue, ToastService, router], directives: { tooltip: Tooltip } }, attachTo: document.body });
+    await routeur.push(adresse);
+    page = mount(DemandesPret, { global: { plugins: [PrimeVue, ToastService, routeur], directives: { tooltip: Tooltip } }, attachTo: document.body });
     await flushPromises();
 }
 
@@ -132,6 +134,40 @@ async function choisir(id, valeur) {
         .find((s) => s.props('labelId') === id)
         .vm.$emit('update:modelValue', valeur);
     await flushPromises();
+}
+
+async function saisirNombre(id, valeur) {
+    page.findAllComponents({ name: 'InputNumber' })
+        .find((s) => s.props('inputId') === id)
+        .vm.$emit('update:modelValue', valeur);
+    await flushPromises();
+}
+
+const choixClient = (id) => page.findAllComponents({ name: 'ChoixClient' }).find((c) => c.props('inputId') === id);
+
+async function choisirClient(id, client) {
+    choixClient(id).vm.$emit('update:modelValue', client);
+    await flushPromises();
+}
+
+// ----- Une demande saisie par le Secrétariat -----
+const SAISIE = { ...EN_ATTENTE, idDemande: 61, dateDemande: '2026-12-09', montantSouhaite: 300000, dureeSouhaiteeMois: 12, motif: 'Achat d’un taxi' };
+const POUR_SAISIR = {
+    'GET /produits-pret': { donnees: [PRODUIT] },
+    'POST /demandes-pret': { statut: 201, donnees: SAISIE },
+    'GET /demandes-pret/61': { donnees: SAISIE },
+    'GET /demandes-pret/61/eligibilite': { donnees: ELIGIBLE }
+};
+const HORS_LIMITES = 'En dehors des limites de ce produit : les Engagements en tiendront compte.';
+const MOTIF_ANNULATION = 'À la demande du client, par téléphone';
+const ANNULEE = { ...SAISIE, statut: 'ANNULEE', motifDecision: MOTIF_ANNULATION, dateDecision: '2026-12-09' };
+const texteSaisie = () => simple(ecran.find('#formulaire-nouvelle-demande').text());
+
+/** Produit, montant et durée valables ; le client vient de l'adresse. */
+async function remplirSaisie(montantSouhaite = 300000, duree = 12) {
+    await choisir('produit-nouvelle-demande', 1);
+    await saisirNombre('montant-nouvelle-demande', montantSouhaite);
+    await saisirNombre('duree-nouvelle-demande', duree);
 }
 
 describe('page Demandes de prêt', () => {
@@ -288,5 +324,199 @@ describe('page Demandes de prêt', () => {
     it('n’a aucun bouton pour supprimer', async () => {
         await ouvrir(ENGAGEMENTS, {}, '/demandes-pret?demande=4');
         expect(ecran.html().toLowerCase()).not.toMatch(/supprim|pi-trash/);
+    });
+
+    it('Secrétariat : nouvelle demande pour le client de l’adresse', async () => {
+        await ouvrir(SECRETARIAT, POUR_SAISIR, '/demandes-pret?client=5');
+        expect(simple(page.text())).toContain('Les demandes des clients : saisie et annulation. La décision revient aux Engagements.');
+        const lecturesAvant = appelsListe().length;
+        const chiffresAvant = appelsChiffres().length;
+
+        await cliquer('Nouvelle demande');
+        expect(appelsA('GET /produits-pret')).toHaveLength(1);
+        expect(choixClient('client-nouvelle-demande').props('modelValue')).toMatchObject({ idClient: 5, nomComplet: 'Mballa Jeanne' });
+        await remplirSaisie();
+        await ecran.find('#objet-nouvelle-demande').setValue('  Achat d’un taxi  ');
+        await envoyer('#formulaire-nouvelle-demande');
+
+        expect(appelsA('POST /demandes-pret')).toHaveLength(1);
+        expect(appelsA('POST /demandes-pret')[0].corps).toEqual({ client: { idClient: 5 }, produitPret: { idProduit: 1 }, montantSouhaite: 300000, dureeSouhaiteeMois: 12, motif: 'Achat d’un taxi' });
+        expect(ecran.find('#formulaire-nouvelle-demande').exists()).toBe(false);
+        expect(routeur.currentRoute.value.query).toEqual({ client: '5', demande: '61' });
+        expect(appelsListe().length).toBeGreaterThan(lecturesAvant);
+        expect(appelsChiffres().length).toBeGreaterThan(chiffresAvant);
+        expect(appelsA('GET /demandes-pret/61').length).toBeGreaterThan(0);
+        // Qui saisit ne décide pas
+        expect(bouton('Accorder le prêt')).toBeUndefined();
+        expect(bouton('Refuser la demande')).toBeUndefined();
+    });
+
+    it('objet vide : absent du corps', async () => {
+        await ouvrir(SECRETARIAT, POUR_SAISIR, '/demandes-pret?client=5');
+        await cliquer('Nouvelle demande');
+        await remplirSaisie();
+        // 255 caractères au plus : la taille de la colonne (le serveur ne la contrôle pas au dépôt)
+        expect(ecran.find('#objet-nouvelle-demande').attributes('maxlength')).toBe('255');
+        await ecran.find('#objet-nouvelle-demande').setValue('   ');
+        await envoyer('#formulaire-nouvelle-demande');
+        expect(appelsA('POST /demandes-pret')[0].corps).toEqual({ client: { idClient: 5 }, produitPret: { idProduit: 1 }, montantSouhaite: 300000, dureeSouhaiteeMois: 12 });
+    });
+
+    it('champs obligatoires et bornes, sans rien envoyer', async () => {
+        await ouvrir(SECRETARIAT, POUR_SAISIR);
+        await cliquer('Nouvelle demande');
+        expect(choixClient('client-nouvelle-demande').props('modelValue')).toBeNull();
+        await envoyer('#formulaire-nouvelle-demande');
+        for (const attendu of ['Choisissez le client.', 'Choisissez le produit de prêt.', 'Le montant doit être plus grand que zéro.', 'Entre 1 et 360 mois, en nombre entier.']) {
+            expect(texteSaisie()).toContain(attendu);
+        }
+
+        await choisirClient('client-nouvelle-demande', JEANNE);
+        for (const duree of [0, 361, 12.5]) {
+            await remplirSaisie(0, duree);
+            await envoyer('#formulaire-nouvelle-demande');
+            expect(simple(ecran.find('#montant-nouvelle-demande-erreur').text())).toBe('Le montant doit être plus grand que zéro.');
+            expect(simple(ecran.find('#duree-nouvelle-demande-erreur').text())).toBe('Entre 1 et 360 mois, en nombre entier.');
+        }
+        expect(appelsA('POST /demandes-pret')).toHaveLength(0);
+
+        // 360 mois : la borne est permise
+        await remplirSaisie(300000, 360);
+        await envoyer('#formulaire-nouvelle-demande');
+        expect(appelsA('POST /demandes-pret')).toHaveLength(1);
+        expect(appelsA('POST /demandes-pret')[0].corps).toMatchObject({ client: { idClient: 5 }, dureeSouhaiteeMois: 360 });
+    });
+
+    it('limites du produit en aide, remarque hors limites sans blocage', async () => {
+        await ouvrir(SECRETARIAT, POUR_SAISIR, '/demandes-pret?client=5');
+        await cliquer('Nouvelle demande');
+        await remplirSaisie();
+        expect(texteSaisie()).toContain('100 000 FCFA à 2 000 000 FCFA');
+        expect(texteSaisie()).toContain('6 à 36 mois');
+        expect(texteSaisie()).not.toContain(HORS_LIMITES);
+
+        await saisirNombre('duree-nouvelle-demande', 48);
+        expect(texteSaisie()).toContain(HORS_LIMITES);
+        await saisirNombre('duree-nouvelle-demande', 12);
+        expect(texteSaisie()).not.toContain(HORS_LIMITES);
+        await saisirNombre('montant-nouvelle-demande', 50000);
+        expect(texteSaisie()).toContain(HORS_LIMITES);
+
+        await envoyer('#formulaire-nouvelle-demande');
+        expect(appelsA('POST /demandes-pret')).toHaveLength(1);
+        expect(appelsA('POST /demandes-pret')[0].corps).toMatchObject({ montantSouhaite: 50000, dureeSouhaiteeMois: 12 });
+    });
+
+    it('erreurs du serveur sous leur champ', async () => {
+        const refus = 'Email invalide (le client doit avoir une adresse e-mail valide)';
+        await ouvrir(SECRETARIAT, { ...POUR_SAISIR, 'POST /demandes-pret': { statut: 400, donnees: { erreur: refus, champs: { client: refus } } } }, '/demandes-pret?client=5');
+        await cliquer('Nouvelle demande');
+        await remplirSaisie();
+        await envoyer('#formulaire-nouvelle-demande');
+        expect(simple(ecran.find('#client-nouvelle-demande-erreur').text())).toBe(refus);
+        expect(ecran.find('#formulaire-nouvelle-demande').exists()).toBe(true);
+        expect(routeur.currentRoute.value.query).toEqual({ client: '5' });
+    });
+
+    it('Secrétariat : annule une demande en attente avec un motif', async () => {
+        let lectures = 0;
+        await ouvrir(
+            SECRETARIAT,
+            { 'GET /demandes-pret/61': () => ({ donnees: ++lectures === 1 ? SAISIE : ANNULEE }), 'GET /demandes-pret/61/eligibilite': { donnees: ELIGIBLE }, 'POST /demandes-pret/61/annuler': { donnees: ANNULEE } },
+            '/demandes-pret?demande=61'
+        );
+        const lecturesListe = appelsListe().length;
+
+        await cliquer('Annuler la demande');
+        const fenetre = simple(ecran.find('#formulaire-annulation').text());
+        expect(fenetre).toContain('Demande n° 61 de Mballa Jeanne : 300 000 FCFA sur 12 mois.');
+        expect(fenetre).toContain('L’annulation est définitive.');
+        expect(ecran.find('#motif-annulation').attributes('maxlength')).toBe('255');
+        await ecran.find('#motif-annulation').setValue(`  ${MOTIF_ANNULATION}  `);
+        await envoyer('#formulaire-annulation');
+
+        expect(appelsA('POST /demandes-pret/61/annuler')).toHaveLength(1);
+        expect(appelsA('POST /demandes-pret/61/annuler')[0].corps).toEqual({ motif: MOTIF_ANNULATION });
+        expect(ecran.find('#formulaire-annulation').exists()).toBe(false);
+        expect(lectures).toBe(2);
+        const fiche = simple(page.find('#fiche-demande').text());
+        expect(fiche).toContain('Annulée');
+        expect(fiche).toContain(MOTIF_ANNULATION);
+        expect(bouton('Annuler la demande')).toBeUndefined();
+        expect(appelsListe().length).toBeGreaterThan(lecturesListe);
+    });
+
+    it('motif obligatoire, sans rien envoyer', async () => {
+        await ouvrir(SECRETARIAT, { 'GET /demandes-pret/61': { donnees: SAISIE }, 'GET /demandes-pret/61/eligibilite': { donnees: ELIGIBLE } }, '/demandes-pret?demande=61');
+        await cliquer('Annuler la demande');
+        for (const motif of ['', '   ']) {
+            await ecran.find('#motif-annulation').setValue(motif);
+            await envoyer('#formulaire-annulation');
+            expect(simple(ecran.find('#motif-annulation-erreur').text())).toBe('Le motif est obligatoire : il explique l’annulation.');
+        }
+        expect(appelsA('POST /demandes-pret/61/annuler')).toHaveLength(0);
+        expect(ecran.find('#formulaire-annulation').exists()).toBe(true);
+    });
+
+    it('demande décidée entre-temps : le refus dans la fenêtre, la fiche relue', async () => {
+        const refus = 'La demande n°61 est accordée : seule une demande en attente peut être annulée.';
+        let lectures = 0;
+        await ouvrir(
+            SECRETARIAT,
+            {
+                'GET /demandes-pret/61': () => ({ donnees: ++lectures === 1 ? SAISIE : { ...SAISIE, statut: 'VALIDE', idPret: 9, dateDecision: '2026-12-09' } }),
+                'GET /demandes-pret/61/eligibilite': { donnees: ELIGIBLE },
+                'POST /demandes-pret/61/annuler': { statut: 400, donnees: { erreur: refus } }
+            },
+            '/demandes-pret?demande=61'
+        );
+        await cliquer('Annuler la demande');
+        await ecran.find('#motif-annulation').setValue('Le client a changé d’avis');
+        await envoyer('#formulaire-annulation');
+
+        expect(lectures).toBe(2);
+        expect(simple(ecran.find('#formulaire-annulation').text())).toContain(refus);
+        expect(simple(page.find('#fiche-demande').text())).toContain('Accordée');
+        expect(bouton('Annuler la demande')).toBeUndefined();
+        // La demande n'est plus en attente : la confirmation ne se relance pas
+        expect(bouton('Confirmer l’annulation').attributes('disabled')).toBeDefined();
+        await cliquer('Fermer');
+        expect(ecran.find('#formulaire-annulation').exists()).toBe(false);
+    });
+
+    it('pas d’Annuler sur une demande décidée, ni pour les Engagements', async () => {
+        await ouvrir(SECRETARIAT, { 'GET /demandes-pret/4': { donnees: ACCORDEE } }, '/demandes-pret?demande=4');
+        expect(simple(page.find('#fiche-demande').text())).toContain('Accordée');
+        expect(bouton('Annuler la demande')).toBeUndefined();
+        fermer();
+
+        for (const droits of [ENGAGEMENTS, FINANCES, ADMIN]) {
+            await ouvrir(droits, {}, '/demandes-pret?demande=4');
+            expect(simple(page.find('#fiche-demande').text())).toContain('En attente');
+            expect(bouton('Annuler la demande')).toBeUndefined();
+            fermer();
+        }
+        page = null;
+    });
+
+    it('Secrétariat : l’éligibilité se lit, ni Accorder ni Refuser', async () => {
+        await ouvrir(SECRETARIAT, {}, '/demandes-pret?demande=4');
+        expect(appelsA('GET /demandes-pret/4/eligibilite')).toHaveLength(1);
+        const fiche = simple(page.find('#fiche-demande').text());
+        expect(fiche).toContain('Éligible');
+        expect(fiche).toContain('34 510 FCFA');
+        expect(bouton('Accorder le prêt')).toBeUndefined();
+        expect(bouton('Refuser la demande')).toBeUndefined();
+        expect(bouton('Annuler la demande')).toBeTruthy();
+    });
+
+    it('Engagements, Finances et administrateur : pas de Nouvelle demande', async () => {
+        for (const droits of [ENGAGEMENTS, FINANCES, ADMIN]) {
+            await ouvrir(droits);
+            expect(bouton('Nouvelle demande')).toBeUndefined();
+            expect(simple(page.text())).not.toContain('La décision revient aux Engagements');
+            fermer();
+        }
+        page = null;
     });
 });

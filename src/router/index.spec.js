@@ -37,6 +37,15 @@ describe('garde des pages', () => {
         expect(aller('/sce')).toBeUndefined();
     });
 
+    it('ouvre les modèles de fraude à l’administrateur seul, qui arrive toujours sur la supervision', async () => {
+        await entrer(profil('ROLE_ADMIN', ['CONSULTER_MIGRATION', 'GERER_MODELES', 'CONSULTER_FRAUDE']));
+        expect(aller('/')).toEqual({ name: 'supervision' });
+        expect(aller('/modeles-fraude?modele=3')).toBeUndefined();
+        await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'CONSULTER_FRAUDE', 'TRAITER_FRAUDE']));
+        expect(aller('/modeles-fraude')).toEqual(ACCUEIL);
+        expect(aller('/')).toEqual({ name: 'fraude' });
+    });
+
     it('envoie les autres rôles sur la SCE, et leur refuse la supervision', async () => {
         await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_ALERTES', 'TRAITER_ALERTES', 'INDICATEURS_FRAUDE']));
         expect(aller('/')).toEqual({ name: 'sce' });
@@ -86,6 +95,21 @@ describe('garde des pages', () => {
         expect(aller('/recouvrement')).toEqual(ACCUEIL);
         expect(aller('/demandes-pret')).toEqual(ACCUEIL);
         expect(aller('/prets')).toEqual(ACCUEIL);
+    });
+
+    it('ouvre les documents au Secrétariat et aux Engagements, pas aux Finances', async () => {
+        await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_DOCUMENTS', 'VERIFIER_DOCUMENTS', 'CONSULTER_FRAUDE', 'TRAITER_FRAUDE', 'DETECTER_ANOMALIES']));
+        expect(aller('/')).toEqual({ name: 'fraude' });
+        expect(aller('/documents?client=5')).toBeUndefined();
+        expect(aller('/documents?document=42')).toBeUndefined();
+        deconnecter();
+
+        await entrer(profil('ROLE_ENGAGEMENTS', ['CONSULTER_CLIENTS', 'CONSULTER_DEMANDES', 'CONSULTER_PRETS', 'CONSULTER_DOCUMENTS']));
+        expect(aller('/documents')).toBeUndefined();
+        deconnecter();
+
+        await entrer(profil('ROLE_FINANCES', ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_OPERATIONS', 'FAIRE_OPERATIONS']));
+        expect(aller('/documents')).toEqual(ACCUEIL);
     });
 
     it('déjà connecté, la connexion renvoie à l’accueil', async () => {

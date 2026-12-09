@@ -88,7 +88,8 @@ async function ouvrir(droits, reponses = {}, adresse = '/clients') {
             { path: '/comptes', name: 'comptes', component: vide },
             { path: '/guichet', name: 'guichet', component: vide },
             { path: '/demandes-pret', name: 'demandes', component: vide },
-            { path: '/prets', name: 'prets', component: vide }
+            { path: '/prets', name: 'prets', component: vide },
+            { path: '/documents', name: 'documents', component: vide }
         ]
     });
     await router.push(adresse);
@@ -243,6 +244,17 @@ describe('page Clients', () => {
         expect(page.find('#fiche-client').exists()).toBe(false);
         expect(page.find('#liste-clients').isVisible()).toBe(true);
         expect(appelsA('GET /clients')).toHaveLength(1);
+    });
+
+    it('mène aux documents du client, pour qui peut les lire', async () => {
+        await ouvrir([...SECRETARIAT, 'CONSULTER_DOCUMENTS', 'VERIFIER_DOCUMENTS'], {}, '/clients?client=5');
+        expect(page.find('a[href="/documents?client=5"]').text()).toBe('Ses documents');
+        page.unmount();
+        deconnecter();
+        document.body.innerHTML = '';
+
+        await ouvrir(['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_OPERATIONS', 'FAIRE_OPERATIONS'], {}, '/clients?client=5');
+        expect(page.find('a[href="/documents?client=5"]').exists()).toBe(false);
     });
 
     it('mène aux demandes de prêt et aux prêts du client, pour qui peut les lire', async () => {
