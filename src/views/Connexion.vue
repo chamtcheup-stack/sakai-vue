@@ -14,10 +14,10 @@ const { occupe, erreurs, message, statut, envoyer, vider, suivre } = useFormulai
 const saisie = reactive({ email: '', motDePasse: '' });
 suivre(saisie, { email: 'email', motDePasse: 'motDePasse' });
 
-// Deux espaces : les clients de la banque et son personnel (conception du 2026-12-10)
+// Deux espaces : les clients de la SCE et son personnel (conception du 2026-12-10)
 const ESPACES = [
     { valeur: ESPACE_CLIENT, libelle: 'Client' },
-    { valeur: ESPACE_PERSONNEL, libelle: 'Personnel de la banque' }
+    { valeur: ESPACE_PERSONNEL, libelle: 'Personnel de la SCE' }
 ];
 
 const TEXTES = {
@@ -27,7 +27,7 @@ const TEXTES = {
         oubli: 'adressez-vous à votre agence.'
     },
     [ESPACE_PERSONNEL]: {
-        bandeau: 'Supervision et chiffres de la banque, pour le personnel de la SCE.',
+        bandeau: 'Supervision et chiffres de la SCE, pour son personnel.',
         sousTitre: 'Espace du personnel : identifiez-vous avec votre adresse e-mail professionnelle.',
         oubli: 'adressez-vous à l’administrateur.'
     }
@@ -72,7 +72,7 @@ async function valider() {
     if (!reussi) {
         saisie.motDePasse = '';
         if (statut.value === 401) {
-            message.value = 'Adresse e-mail ou mot de passe incorrect. Vérifiez aussi l’espace choisi : client ou personnel de la banque.';
+            message.value = 'Adresse e-mail ou mot de passe incorrect. Vérifiez aussi l’espace choisi : client ou personnel de la SCE.';
         }
     }
 }

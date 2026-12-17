@@ -13,7 +13,7 @@ import { computed, ref, watch } from 'vue';
  * La fiche d'un prêt du client : ses conditions, ce qu'il a déjà payé, ce qui reste dû, la prochaine échéance, les
  * échéances en retard et l'échéancier imprimable. Le reste du dossier est au personnel : la fiche ne lit que
  * GET /prets/{id} et GET /echeances/pret/{id}, que le serveur ne rend qu'au client du prêt (sinon 404). Rien ne
- * s'encaisse ici : les paiements sont enregistrés par la banque.
+ * s'encaisse ici : les paiements sont enregistrés par la SCE.
  */
 const props = defineProps({ idPret: { type: Number, required: true } });
 const emit = defineEmits(['fermer']);
@@ -161,7 +161,7 @@ watch(
                 <Echeancier :pret="pret" :echeances="echeances" />
                 <p class="flex items-center gap-2 m-0 text-muted-color pas-a-imprimer">
                     <i class="pi pi-info-circle" aria-hidden="true" />
-                    Les paiements sont enregistrés par la banque.
+                    Les paiements sont enregistrés par la SCE.
                 </p>
             </template>
         </template>

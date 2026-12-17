@@ -109,7 +109,7 @@ describe('fenêtre Mon compte', () => {
             ['Revenus mensuels déclarés', '350 000 FCFA'],
             ['Charges mensuelles déclarées', '90 000 FCFA']
         ]);
-        expect(ecran.text()).toContain('La banque s’en sert pour étudier vos demandes de prêt. Pour corriger ces informations, adressez-vous à votre agence.');
+        expect(ecran.text()).toContain('La SCE s’en sert pour étudier vos demandes de prêt. Pour corriger ces informations, adressez-vous à votre agence.');
     });
 
     it('client : change son mot de passe comme le personnel', async () => {

@@ -7,7 +7,7 @@ import { computed, reactive, watch } from 'vue';
 
 /**
  * L'annulation d'une demande en attente par le Secrétariat, quand le client la retire (POST
- * /api/demandes-pret/{id}/annuler, droit SAISIR_DEMANDES) : le motif est obligatoire quand la banque annule, 255
+ * /api/demandes-pret/{id}/annuler, droit SAISIR_DEMANDES) : le motif est obligatoire quand la SCE annule, 255
  * caractères au plus. Si la demande a été décidée entre-temps, le refus du serveur reste dans la fenêtre et la fiche se
  * relit (« perimee ») : la confirmation se désactive dès que la demande n'est plus en attente.
  *

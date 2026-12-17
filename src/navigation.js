@@ -2,7 +2,7 @@
  * Le plan du site, en plus de la connexion.
  *
  * Pages du personnel : deux tableaux de bord (choix validé le 2026-11-28) et les modèles de fraude (2026-12-08), les
- * pages de la banque au quotidien (2026-12-03, documents le 2026-12-04, assistant le 2026-12-17) et trois pages du
+ * pages de la SCE au quotidien (2026-12-03, documents le 2026-12-04, assistant le 2026-12-17) et trois pages du
  * crédit (conceptions du 2026-12-03). Chacune dit quelles permissions l'ouvrent (une seule suffit) : ce sont celles du
  * serveur, reçues par GET /api/moi (classe UtilisateurAutorise). Le menu ne peut donc pas promettre plus que ce que le
  * serveur permet.
@@ -28,7 +28,7 @@ export const libelleRole = (role) => ROLES[role] ?? role ?? '—';
 /** Les sections du menu, dans leur ordre. */
 export const SECTIONS = [
     { code: 'tableaux', titre: 'Tableaux de bord' },
-    { code: 'quotidien', titre: 'Banque au quotidien' },
+    { code: 'quotidien', titre: 'SCE au quotidien' },
     { code: 'credit', titre: 'Crédit' },
     { code: 'monEspace', titre: 'Mon espace' },
     { code: 'monCredit', titre: 'Mon crédit' }

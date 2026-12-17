@@ -13,7 +13,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 /**
- * Les comptes de la banque : recherche par numéro ou titulaire, statut et type, liste paginée par le serveur. La fiche
+ * Les comptes de la SCE : recherche par numéro ou titulaire, statut et type, liste paginée par le serveur. La fiche
  * d'un compte et son relevé s'ouvrent par l'adresse (/comptes?compte=12) ; /comptes?client=5 montre les comptes d'un
  * client. Les Finances ouvrent les comptes. La liste reste en place derrière une fiche : le retour la retrouve.
  */

@@ -135,6 +135,7 @@ describe('page Clients', () => {
     it('liste les clients page par page et cherche par le texte saisi', async () => {
         await ouvrir(SECRETARIAT, { 'GET /clients': { donnees: [JEANNE, KRIBI], entetes: { 'x-total-count': '45' } } });
         expect(page.text()).toContain('45 clients');
+        expect(page.text()).toContain('Recherche des clients de la SCE, leur fiche et leurs comptes.');
         expect(page.text()).toContain('Mballa Jeanne');
         expect(page.text()).toContain('Kribi Bois SARL');
         expect(appelsA('GET /clients')[0].params).toMatchObject({ page: 0, taille: 20 });

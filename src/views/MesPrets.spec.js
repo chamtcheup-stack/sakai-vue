@@ -135,7 +135,7 @@ describe('mes prêts', () => {
         expect(page.find('#liste-mes-prets').isVisible()).toBe(false);
         expect(appelsA('GET /prets/9')).toHaveLength(1);
         expect(appelsA('GET /echeances/pret/9')).toHaveLength(1);
-        for (const attendu of ['Prêt PRT-2026-000009', 'Accordé le 05/10/2026', 'En cours', 'Crédit conso', '300 000 FCFA', '12 %', '3 mois', 'Les paiements sont enregistrés par la banque.']) {
+        for (const attendu of ['Prêt PRT-2026-000009', 'Accordé le 05/10/2026', 'En cours', 'Crédit conso', '300 000 FCFA', '12 %', '3 mois', 'Les paiements sont enregistrés par la SCE.']) {
             expect(fiche()).toContain(attendu);
         }
         for (const libelle of ['Déjà payé', 'Reste dû', 'Prochaine échéance', 'Échéances en retard']) {

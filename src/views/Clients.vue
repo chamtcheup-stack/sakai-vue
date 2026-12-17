@@ -11,7 +11,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 /**
- * Les clients de la banque : recherche (nom, prénom, e-mail, téléphone) et ville, liste paginée par le serveur, fiche
+ * Les clients de la SCE : recherche (nom, prénom, e-mail, téléphone) et ville, liste paginée par le serveur, fiche
  * ouverte par l'adresse (/clients?client=5), inscription par le Secrétariat. La liste reste en place derrière une fiche :
  * le retour la retrouve telle qu'elle était.
  */
@@ -68,7 +68,7 @@ onMounted(() => {
         <div class="page-entete">
             <div class="flex flex-col gap-1">
                 <h1>Clients</h1>
-                <p>Recherche des clients de la banque, leur fiche et leurs comptes.</p>
+                <p>Recherche des clients de la SCE, leur fiche et leurs comptes.</p>
             </div>
             <Button v-if="peut('GERER_CLIENTS')" label="Inscrire un client" icon="pi pi-user-plus" @click="inscription = true" />
         </div>

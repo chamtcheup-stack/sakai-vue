@@ -106,7 +106,7 @@ async function apresAnnulation() {
 
             <div class="card flex flex-col gap-4">
                 <h3 class="titre-section">Décision</h3>
-                <p v-if="statut === 'EN_ATTENTE'" class="m-0">Votre demande est enregistrée : elle attend la décision de la banque.</p>
+                <p v-if="statut === 'EN_ATTENTE'" class="m-0">Votre demande est enregistrée : elle attend la décision de la SCE.</p>
                 <template v-else>
                     <p class="m-0 font-medium">
                         {{ statutDemande(statut).libelle }}<template v-if="demande.dateDecision"> le {{ date(demande.dateDecision) }}</template>

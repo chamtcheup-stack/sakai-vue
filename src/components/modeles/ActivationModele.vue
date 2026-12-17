@@ -8,7 +8,7 @@ import { typeModele } from '@/service/libelles';
 import { computed, reactive, watch } from 'vue';
 
 /**
- * Activer un modèle (POST /fraude/ml/modeles/{id}/activer) : ce qu'il remplacera, ce que fera le mode de la banque, ses
+ * Activer un modèle (POST /fraude/ml/modeles/{id}/activer) : ce qu'il remplacera, ce que fera le mode de la SCE, ses
  * avertissements, puis un commentaire facultatif. Qui approuve, le serveur le lit dans le jeton. Un refus (quatre yeux,
  * mesures bloquantes, statut changé entre-temps) s'affiche avec la liste de ses problèmes.
  */
@@ -17,7 +17,7 @@ const props = defineProps({
     modele: { type: Object, required: true },
     actif: { type: Object, default: null }, // le modèle actif du même type, que celui-ci remplacera
     mode: { type: String, default: '' }, // OBSERVATION | DECISION
-    employe: { type: Boolean, default: true } // la banque emploie-t-elle le modèle (app.fraude.ml.active) ?
+    employe: { type: Boolean, default: true } // la SCE emploie-t-elle le modèle (app.fraude.ml.active) ?
 });
 const emit = defineEmits(['active']);
 
@@ -45,7 +45,7 @@ const remplacement = computed(() => {
 
 const effet = computed(() => {
     if (!props.employe) {
-        return 'La banque n’emploie pas le modèle (règles seules) : il ne notera rien tant que ce réglage ne change pas.';
+        return 'La SCE n’emploie pas le modèle (règles seules) : il ne notera rien tant que ce réglage ne change pas.';
     }
     if (props.mode === 'DECISION') {
         return 'En décision, ses notes pourront déclencher des alertes dès maintenant.';

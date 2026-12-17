@@ -147,7 +147,7 @@ describe('mes demandes de prêt', () => {
         const lecturesAvant = appelsListe().length;
         await cliquer('Nouvelle demande');
         expect(page.findAllComponents({ name: 'ChoixClient' })).toHaveLength(0);
-        expect(texteSaisie()).toContain('Votre demande est étudiée par la banque ; la date est celle du jour.');
+        expect(texteSaisie()).toContain('Votre demande est étudiée par la SCE ; la date est celle du jour.');
         expect(texteSaisie()).toContain('Facultatif : ce que vous voulez financer (255 caractères au plus).');
         expect(texteSaisie()).not.toContain('Au nom d’un client');
 
@@ -163,7 +163,7 @@ describe('mes demandes de prêt', () => {
         expect(routeur.currentRoute.value.query).toEqual({ demande: '61' });
         expect(appelsListe().length).toBeGreaterThan(lecturesAvant);
         expect(fiche()).toContain('Demande n° 61');
-        expect(fiche()).toContain('Votre demande est enregistrée : elle attend la décision de la banque.');
+        expect(fiche()).toContain('Votre demande est enregistrée : elle attend la décision de la SCE.');
         expect(page.find('#liste-mes-demandes').isVisible()).toBe(false);
     });
 
@@ -173,7 +173,7 @@ describe('mes demandes de prêt', () => {
         await choisir('produit-nouvelle-demande', 1);
         await saisirNombre('montant-nouvelle-demande', 50000);
         await saisirNombre('duree-nouvelle-demande', 12);
-        expect(texteSaisie()).toContain('En dehors des limites de ce produit : la banque pourra refuser la demande.');
+        expect(texteSaisie()).toContain('En dehors des limites de ce produit : la SCE pourra refuser la demande.');
         expect(texteSaisie()).not.toContain('Engagements');
 
         await envoyer();

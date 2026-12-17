@@ -47,19 +47,19 @@ avecServeur('pages du personnel, avec les droits du serveur', () => {
         const menu = (role) => menuPour(peutAvec(tableDuServeur()[role])).map((s) => [s.titre, s.pages.map((p) => p.nom)]);
         expect(menu('ROLE_FINANCES')).toEqual([
             ['Tableaux de bord', ['sce']],
-            ['Banque au quotidien', ['clients', 'comptes', 'guichet']],
+            ['SCE au quotidien', ['clients', 'comptes', 'guichet']],
             ['Crédit', ['demandes', 'prets', 'recouvrement']]
         ]);
         expect(menu('ROLE_ENGAGEMENTS')).toEqual([
             ['Tableaux de bord', ['sce']],
-            ['Banque au quotidien', ['clients', 'comptes', 'documents', 'assistant']],
+            ['SCE au quotidien', ['clients', 'comptes', 'documents', 'assistant']],
             ['Crédit', ['demandes', 'prets', 'recouvrement']]
         ]);
         // Le Secrétariat saisit les demandes de prêt (choix « A » du 2026-12-08) : la section Crédit, sans les prêts
         expect(menu('ROLE_SECRETARIAT').find(([titre]) => titre === 'Crédit')).toEqual(['Crédit', ['demandes']]);
         expect(menu('ROLE_COMMUNICATION')).toEqual([
             ['Tableaux de bord', ['sce']],
-            ['Banque au quotidien', ['clients']]
+            ['SCE au quotidien', ['clients']]
         ]);
         expect(menuPour(peutAvec(new Set())).map((s) => s.titre)).toEqual(['Tableaux de bord']);
     });
@@ -71,13 +71,13 @@ avecServeur('pages du personnel, avec les droits du serveur', () => {
 });
 
 describe('plan du site', () => {
-    it('a trois tableaux de bord, six pages de la banque au quotidien et trois pages du crédit', () => {
+    it('a trois tableaux de bord, six pages de la SCE au quotidien et trois pages du crédit', () => {
         expect(PAGES.filter((p) => !p.client).map((p) => p.nom)).toEqual(['supervision', 'modeles', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'documents', 'assistant', 'demandes', 'prets', 'recouvrement']);
         expect(PAGES.find((p) => p.nom === 'documents')).toMatchObject({ chemin: '/documents', titre: 'Documents', icone: 'pi pi-file', droits: ['CONSULTER_DOCUMENTS'], section: 'quotidien' });
         // L'assistant (conception du 2026-12-09) : ouvert à qui lit les documents, jamais page d'accueil
         expect(PAGES.find((p) => p.nom === 'assistant')).toMatchObject({ chemin: '/assistant', titre: 'Assistant', icone: 'pi pi-comments', droits: ['CONSULTER_DOCUMENTS'], section: 'quotidien' });
         expect(ORDRE_ACCUEIL).not.toContain('assistant');
-        expect(SECTIONS.map((s) => s.titre)).toEqual(['Tableaux de bord', 'Banque au quotidien', 'Crédit', 'Mon espace', 'Mon crédit']);
+        expect(SECTIONS.map((s) => s.titre)).toEqual(['Tableaux de bord', 'SCE au quotidien', 'Crédit', 'Mon espace', 'Mon crédit']);
         expect(PAGES.filter((p) => p.section === 'tableaux').map((p) => p.nom)).toEqual(['supervision', 'modeles', 'sce']);
         expect(PAGES.find((p) => p.nom === 'modeles')).toMatchObject({ chemin: '/modeles-fraude', titre: 'Modèles de fraude', icone: 'pi pi-microchip-ai', droits: ['GERER_MODELES'], section: 'tableaux' });
         expect(PAGES.filter((p) => p.section === 'credit').map((p) => [p.chemin, p.titre, p.droits])).toEqual([

@@ -164,7 +164,7 @@ export function etatService(sante, erreur) {
     return { valeur: 'En service', niveau: 'bon', etat: 'Répond', detail: `${nombre(sante.connexionsTempsReel ?? 0)} connexion(s) en direct` };
 }
 
-/** La tuile de l'emploi du modèle par la banque (GET /fraude/ml/configuration). */
+/** La tuile de l'emploi du modèle par la SCE (GET /fraude/ml/configuration). */
 export function emploiModeles(configuration) {
     if (!configuration) {
         return null;

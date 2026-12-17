@@ -27,7 +27,7 @@ const arriver = (adresse) => vi.waitFor(() => expect(router.currentRoute.value.f
 // Les deux boutons du choix de l'espace
 const espace = (libelle) => page.findAll('[role="group"] button').find((b) => b.text() === libelle);
 const choisir = (libelle) => espace(libelle).trigger('click');
-const PERSONNEL = 'Personnel de la banque';
+const PERSONNEL = 'Personnel de la SCE';
 
 const ADMIN = profil('ROLE_ADMIN', ['CONSULTER_MIGRATION', 'GERER_UTILISATEURS']);
 const FINANCES = profil('ROLE_FINANCES', ['INDICATEURS_PILOTAGE']);
@@ -83,7 +83,7 @@ describe('page de connexion', () => {
         await choisir(PERSONNEL);
         expect(espace(PERSONNEL).attributes('aria-pressed')).toBe('true');
         expect(espace('Client').attributes('aria-pressed')).toBe('false');
-        expect(page.text()).toContain('Supervision et chiffres de la banque, pour le personnel de la SCE.');
+        expect(page.text()).toContain('Supervision et chiffres de la SCE, pour son personnel.');
         expect(page.text()).toContain('Espace du personnel : identifiez-vous avec votre adresse e-mail professionnelle.');
         expect(page.text()).toContain('Mot de passe oublié : adressez-vous à l’administrateur.');
         expect(page.text()).not.toContain('Espace client');
@@ -159,7 +159,7 @@ describe('page de connexion', () => {
         await ouvrir();
         await choisir(PERSONNEL);
         await remplir('essai@exemple.test', 'faux');
-        expect(page.text()).toContain('Adresse e-mail ou mot de passe incorrect. Vérifiez aussi l’espace choisi : client ou personnel de la banque.');
+        expect(page.text()).toContain('Adresse e-mail ou mot de passe incorrect. Vérifiez aussi l’espace choisi : client ou personnel de la SCE.');
         expect(page.find('#mot-de-passe').element.value).toBe('');
         expect(page.find('#email').element.value).toBe('essai@exemple.test');
         expect(estConnecte.value).toBe(false);

@@ -201,7 +201,7 @@ const tuiles = computed(() => {
     }
     liste.push(tuileActif('ANOMALIE'), tuileActif('SUPERVISE'));
     const emploi = emploiModeles(configuration.value);
-    liste.push({ libelle: 'Emploi par la banque', ...(emploi ?? { ...NON_LU, detail: '' }) });
+    liste.push({ libelle: 'Emploi par la SCE', ...(emploi ?? { ...NON_LU, detail: '' }) });
     liste.push(tuileCandidats());
     return liste;
 });

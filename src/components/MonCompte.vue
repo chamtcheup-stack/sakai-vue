@@ -82,7 +82,7 @@ async function changer() {
                     <dd>{{ valeur || '—' }}</dd>
                 </template>
             </dl>
-            <p v-if="estClient" class="text-muted-color">La banque s’en sert pour étudier vos demandes de prêt. Pour corriger ces informations, adressez-vous à votre agence.</p>
+            <p v-if="estClient" class="text-muted-color">La SCE s’en sert pour étudier vos demandes de prêt. Pour corriger ces informations, adressez-vous à votre agence.</p>
 
             <form id="formulaire-mot-de-passe" class="flex flex-col gap-5 border-t border-surface pt-5" novalidate @submit.prevent="changer">
                 <h2 class="titre-section">Changer mon mot de passe</h2>

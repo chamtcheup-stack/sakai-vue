@@ -6,7 +6,7 @@ import { http } from '@/service/http';
 import { onMounted, reactive } from 'vue';
 
 /**
- * « Mes documents » sur l'accueil du client : combien attendent la vérification de la banque (ni validés ni rejetés) et
+ * « Mes documents » sur l'accueil du client : combien attendent la vérification de la SCE (ni validés ni rejetés) et
  * combien ont été rejetés. Le serveur ne rend que les documents du client connecté. Une erreur reste dans ce cadre.
  */
 const documents = reactive({ chargement: true, erreur: '', enAttente: 0, rejetes: 0 });

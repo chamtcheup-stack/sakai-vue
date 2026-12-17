@@ -114,7 +114,7 @@ async function deposer() {
 <template>
     <Dialog v-model:visible="visible" modal header="Nouvelle demande de prêt" class="w-full max-w-xl mx-4" :closable="!occupe" :close-on-escape="!occupe">
         <form id="formulaire-nouvelle-demande" class="flex flex-col gap-5 pt-1" novalidate @submit.prevent="deposer">
-            <p v-if="pourClient" class="m-0 text-muted-color">Votre demande est étudiée par la banque ; la date est celle du jour.</p>
+            <p v-if="pourClient" class="m-0 text-muted-color">Votre demande est étudiée par la SCE ; la date est celle du jour.</p>
             <p v-else class="m-0 text-muted-color">Au nom d’un client, à sa demande. Les Engagements l’étudient et décident ; la date est celle du jour.</p>
             <Message v-if="messageGeneral" severity="error" icon="pi pi-exclamation-circle">{{ messageGeneral }}</Message>
             <Message v-if="erreurProduits" severity="error" icon="pi pi-exclamation-circle">
@@ -146,7 +146,7 @@ async function deposer() {
                 </Champ>
             </div>
             <Message v-if="horsLimites" severity="warn" icon="pi pi-info-circle">{{
-                pourClient ? 'En dehors des limites de ce produit : la banque pourra refuser la demande.' : 'En dehors des limites de ce produit : les Engagements en tiendront compte.'
+                pourClient ? 'En dehors des limites de ce produit : la SCE pourra refuser la demande.' : 'En dehors des limites de ce produit : les Engagements en tiendront compte.'
             }}</Message>
             <Champ
                 id="objet-nouvelle-demande"

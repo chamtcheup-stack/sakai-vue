@@ -8,7 +8,7 @@ import { etatIndicateur } from '@/service/libelles';
 import { computed, onMounted, ref, watch } from 'vue';
 
 /**
- * La SCE : la banque (agences, produits de prêt) pour tout le personnel, puis les chiffres de l'activité sur une période
+ * La SCE : ses agences et ses produits de prêt pour tout le personnel, puis les chiffres de l'activité sur une période
  * choisie. Les chiffres sont ceux du classeur d'analyses, et chaque rôle ne reçoit que les familles qui le concernent.
  */
 
@@ -119,7 +119,7 @@ onMounted(() => Promise.all([chargerPresentation(), chargerActivite()]));
             </div>
         </div>
 
-        <!-- ----- La banque ----- -->
+        <!-- ----- La SCE : agences et produits de prêt ----- -->
         <Message v-if="erreurPresentation" severity="error" icon="pi pi-exclamation-circle">
             {{ erreurPresentation }}
             <Button label="Réessayer" link class="ml-2 p-0" @click="chargerPresentation" />

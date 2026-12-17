@@ -183,7 +183,7 @@ describe('mes documents', () => {
         repondre();
         await flushPromises();
         expect(ecran.find('#formulaire-depot-client').exists()).toBe(false);
-        expect(simple(page.text())).toContain('Document reçu : la banque va le vérifier.');
+        expect(simple(page.text())).toContain('Document reçu : la SCE va le vérifier.');
         expect(appelsA('GET /documents')).toHaveLength(2);
         // La lecture automatique n'est pas montrée
         expect(ecran.text()).not.toContain('MBALLA');
@@ -242,7 +242,7 @@ describe('mes documents', () => {
         // En attente : la vérification à venir, et le lien vers son prêt
         await routeur.push('/mes-documents?document=42');
         await flushPromises();
-        expect(fiche()).toContain('Votre document attend la vérification de la banque.');
+        expect(fiche()).toContain('Votre document attend la vérification de la SCE.');
         expect(page.find('#mon-document a[href="/mes-prets?pret=3"]').text()).toContain('Prêt n° 3');
     });
 

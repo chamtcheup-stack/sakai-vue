@@ -11,7 +11,7 @@ import { reactive, ref, watch } from 'vue';
  * Le dépôt d'une pièce par le client : un seul fichier par envoi (POST /api/documents/upload, champ « file »), son type
  * (obligatoire ici, alors que le serveur l'accepte vide) et, au choix, le prêt qu'elle concerne. Le serveur prend le
  * client connecté et lit le fichier tout de suite : l'attente peut durer, d'où le délai de 5 minutes. La lecture que le
- * serveur rend n'est pas montrée : c'est la banque qui vérifie le document.
+ * serveur rend n'est pas montrée : c'est la SCE qui vérifie le document.
  */
 const visible = defineModel('visible', { type: Boolean, default: false });
 const emit = defineEmits(['depose']);

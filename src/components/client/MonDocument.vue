@@ -9,7 +9,7 @@ import { statutDocument } from '@/service/libelles';
 import { computed, ref, watch } from 'vue';
 
 /**
- * La fiche d'un document du client : ce qu'il a déposé, où en est la vérification de la banque (le motif d'un rejet, le
+ * La fiche d'un document du client : ce qu'il a déposé, où en est la vérification de la SCE (le motif d'un rejet, le
  * conseil pour un document illisible) et l'aperçu du fichier. La lecture automatique reste au personnel : le serveur ne
  * la rend pas au client (DocumentDTO.pourClient), et le document d'un autre client lui répond 404.
  */
@@ -100,7 +100,7 @@ watch(
                 <div class="card flex flex-col gap-4">
                     <h3 class="titre-section">Vérification</h3>
                     <template v-if="aVerifier(document)">
-                        <p class="m-0">Votre document attend la vérification de la banque.</p>
+                        <p class="m-0">Votre document attend la vérification de la SCE.</p>
                         <p v-if="statut === 'ECHEC_LECTURE'" class="m-0">Le document n’a pas pu être lu : déposez une image plus nette.</p>
                     </template>
                     <template v-else>

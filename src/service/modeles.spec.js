@@ -233,7 +233,7 @@ describe('registre et tuiles', () => {
         expect(etatService(null, null)).toBeNull();
     });
 
-    it('dit comment la banque emploie le modèle', () => {
+    it('dit comment la SCE emploie le modèle', () => {
         expect(emploiModeles({ active: false, mode: 'OBSERVATION' })).toEqual({ valeur: 'Règles seules', detail: 'Le modèle n’est pas employé : les règles décident seules.' });
         expect(emploiModeles({ active: true, mode: 'OBSERVATION' })).toEqual({ valeur: 'Observation', detail: 'Le modèle note les opérations ; seules les règles décident.' });
         expect(emploiModeles({ active: true, mode: 'DECISION' })).toEqual({ valeur: 'Décision', detail: 'La note retenue est la plus haute des deux : le modèle peut déclencher une alerte à lui seul.' });

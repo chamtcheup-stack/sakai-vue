@@ -60,7 +60,7 @@ function deposer() {
 }
 
 function apresDepot() {
-    reussite.value = 'Document reçu : la banque va le vérifier.';
+    reussite.value = 'Document reçu : la SCE va le vérifier.';
     charger();
 }
 

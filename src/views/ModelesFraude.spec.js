@@ -292,8 +292,8 @@ describe('modèles de fraude', () => {
         expect(valeurTuile('Modèle supervisé actif')).toBe('Aucun');
         expect(tuile('Modèle supervisé actif').text()).toContain('Les règles décident seules pour ce type.');
         expect(tuile('Modèle supervisé actif').find('.statut-attention').exists()).toBe(true);
-        expect(valeurTuile('Emploi par la banque')).toBe('Observation');
-        expect(tuile('Emploi par la banque').text()).toContain('seules les règles décident');
+        expect(valeurTuile('Emploi par la SCE')).toBe('Observation');
+        expect(tuile('Emploi par la SCE').text()).toContain('seules les règles décident');
         expect(valeurTuile('À approuver')).toBe('1');
         expect(tuile('À approuver').find('.statut-attention').exists()).toBe(true);
     });
@@ -723,12 +723,12 @@ describe('modèles de fraude', () => {
         expect(fenetre.text()).toContain('Aucun modèle supervisé n’est actif : il sera le premier.');
         expect(fenetre.text()).not.toContain('sera remplacé');
 
-        // La banque n'emploie pas le modèle : il ne notera rien
+        // La SCE n'emploie pas le modèle : il ne notera rien
         fermer();
         await ouvrir({ 'GET /fraude/ml/configuration': { donnees: { ...CONFIGURATION, active: false } } }, '/modeles-fraude?modele=13');
         await cliquer('Activer');
         fenetre = dialogue('Activer le modèle');
-        expect(fenetre.text()).toContain('La banque n’emploie pas le modèle (règles seules) : il ne notera rien tant que ce réglage ne change pas.');
+        expect(fenetre.text()).toContain('La SCE n’emploie pas le modèle (règles seules) : il ne notera rien tant que ce réglage ne change pas.');
     });
 
     it('refus 409 : le message et ses problèmes', async () => {
