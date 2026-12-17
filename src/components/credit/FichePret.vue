@@ -1,13 +1,14 @@
 <script setup>
 import EncaissementEcheance from '@/components/credit/EncaissementEcheance.vue';
 import Echeancier from '@/components/credit/Echeancier.vue';
+import FormulaireGarantie from '@/components/credit/FormulaireGarantie.vue';
 import HistoriqueRelances from '@/components/credit/HistoriqueRelances.vue';
 import Statut from '@/components/Statut.vue';
 import Tuile from '@/components/Tuile.vue';
 import { ErreurApi } from '@/service/erreurs';
 import { date, montant, nombre, taux } from '@/service/format';
 import { http } from '@/service/http';
-import { statutPret } from '@/service/libelles';
+import { statutPret, TYPES_GARANTIE } from '@/service/libelles';
 import { peut } from '@/service/session';
 import { joursDeRetard, resteEcheance } from '@/service/recouvrement';
 import { computed, reactive, ref, watch } from 'vue';
@@ -15,7 +16,8 @@ import { computed, reactive, ref, watch } from 'vue';
 /**
  * La fiche d'un prêt : ses conditions (client, produit, valideur, compte de déblocage), ses chiffres (mensualité, payé,
  * reste dû, prochaine échéance), son échéancier imprimable, ses garanties et ses relances. Les Finances y encaissent
- * l'échéance due (la plus ancienne non payée) ; le reçu prend alors la place de l'échéancier à l'impression.
+ * l'échéance due (la plus ancienne non payée) ; le reçu prend alors la place de l'échéancier à l'impression. Les
+ * Engagements ajoutent et modifient les garanties d'un prêt en cours ; remboursé, ses garanties ne changent plus.
  */
 const props = defineProps({ idPret: { type: Number, required: true } });
 const emit = defineEmits(['fermer', 'modifie']);
@@ -37,6 +39,13 @@ const aPayer = computed(() => triees.value.filter((e) => e.statutPaiement !== 'P
 const prochaine = computed(() => aPayer.value[0] ?? null);
 // Seule la plus ancienne échéance non payée s'encaisse (règle du serveur), et pas pendant un encaissement
 const encaissable = computed(() => (peut('ENCAISSER_ECHEANCES') && enCours.value && !encaissement.echeance ? (prochaine.value?.idEcheance ?? null) : null));
+
+// Garanties : les Engagements en ajoutent et en modifient tant que le prêt est en cours (règle du serveur)
+const garantiesModifiables = computed(() => peut('GERER_PRETS') && enCours.value);
+const rembourse = computed(() => (pret.value?.statut ?? '').toUpperCase() === 'REMBOURSE');
+// En suggestion : les types courants, puis ceux déjà présents sur ce prêt, sans doublon
+const typesProposes = computed(() => [...new Set([...TYPES_GARANTIE, ...garanties.value.map((g) => g.typeGarantie?.trim()).filter(Boolean)])]);
+const fenetreGarantie = reactive({ visible: false, garantie: null });
 
 const pluriel = (n, mot) => `${nombre(n)} ${mot}${n > 1 ? 's' : ''}`;
 const tuiles = computed(() => {
@@ -125,6 +134,7 @@ watch(
     () => props.idPret,
     () => {
         Object.assign(encaissement, { echeance: null, recu: false });
+        Object.assign(fenetreGarantie, { visible: false, garantie: null });
         echeances.value = [];
         garanties.value = [];
         charger();
@@ -146,6 +156,16 @@ async function apresEncaissement() {
 
 function fermerEncaissement() {
     Object.assign(encaissement, { echeance: null, recu: false });
+}
+
+/** Ouvre la fenêtre d'une garantie : null pour un ajout. */
+function ouvrirGarantie(garantie = null) {
+    Object.assign(fenetreGarantie, { visible: true, garantie });
+}
+
+// Le serveur a refusé à cause du prêt (remboursé entre-temps) : le prêt et ses garanties se relisent
+async function apresRefusGarantie() {
+    await Promise.all([lirePret(numero), chargerGaranties(numero)]);
 }
 </script>
 
@@ -213,7 +233,10 @@ function fermerEncaissement() {
                 </div>
 
                 <div class="card flex flex-col gap-4">
-                    <h3 class="titre-section">Garanties</h3>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="titre-section">Garanties</h3>
+                        <Button v-if="garantiesModifiables" label="Ajouter une garantie" icon="pi pi-plus" size="small" outlined @click="ouvrirGarantie()" />
+                    </div>
                     <Message v-if="erreurGaranties" severity="error" icon="pi pi-exclamation-circle">
                         {{ erreurGaranties }}
                         <Button label="Réessayer" link class="ml-2 p-0" @click="chargerGaranties()" />
@@ -228,9 +251,11 @@ function fermerEncaissement() {
                             <span class="flex flex-col items-end">
                                 <span class="font-medium whitespace-nowrap">{{ montant(garantie.valeurEstimee) }}</span>
                                 <small v-if="garantie.dateEvaluation" class="text-muted-color whitespace-nowrap">évaluée le {{ date(garantie.dateEvaluation) }}</small>
+                                <Button v-if="garantiesModifiables" label="Modifier" icon="pi pi-pencil" text size="small" class="mt-1" :aria-label="`Modifier la garantie ${garantie.typeGarantie || ''}`.trim()" @click="ouvrirGarantie(garantie)" />
                             </span>
                         </li>
                     </ul>
+                    <p v-if="rembourse && peut('GERER_PRETS')" class="text-muted-color m-0">Prêt remboursé : ses garanties ne changent plus.</p>
                 </div>
             </div>
 
@@ -247,6 +272,8 @@ function fermerEncaissement() {
             </Message>
             <Echeancier v-else :pret="pret" :echeances="echeances" :imprimable="!encaissement.recu" :encaissable="encaissable" @encaisser="encaisser" />
         </template>
+
+        <FormulaireGarantie v-if="peut('GERER_PRETS')" v-model:visible="fenetreGarantie.visible" :id-pret="idPret" :garantie="fenetreGarantie.garantie" :types="typesProposes" @enregistree="chargerGaranties()" @perimee="apresRefusGarantie" />
     </section>
 </template>
 

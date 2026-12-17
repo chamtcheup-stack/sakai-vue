@@ -98,6 +98,9 @@ const STATUTS_PRET = {
 export const statutPret = (code) => lire(STATUTS_PRET, code ? code.toUpperCase() : 'ACTIF');
 export const STATUTS_PRET_PROPOSES = Object.entries(STATUTS_PRET).map(([valeur, { libelle }]) => ({ valeur, libelle }));
 
+// Garanties d'un prêt : les types courants, proposés en suggestion (le type reste un texte libre)
+export const TYPES_GARANTIE = ['Hypothèque', 'Caution personnelle', 'Nantissement de compte', 'Gage de véhicule', 'Assurance décès-invalidité'];
+
 // Échéances (EcheanceService ; l'état se calcule avec etatEcheance de recouvrement.js)
 const STATUTS_ECHEANCE = {
     A_VENIR: { libelle: 'À venir', niveau: 'neutre' },
