@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { libelleRole, menuPour, pageDAccueil, PAGES, pagesPour, ROLES, ROLES_PERSONNEL, SECTIONS } from './navigation';
+import { libelleRole, menuPour, ORDRE_ACCUEIL, pageDAccueil, pagePourChemin, PAGES, pagesPour, ROLES, ROLES_PERSONNEL, SECTIONS } from './navigation';
 
 // La table des droits est lue dans le code du serveur : le menu est essayé avec les vrais droits de chaque rôle.
 // Sans le serveur à côté (dépôt du frontend seul), ces essais sont passés.
@@ -25,10 +25,10 @@ const noms = (permissions) => pagesPour(peutAvec(permissions)).map((page) => pag
 avecServeur('pages du personnel, avec les droits du serveur', () => {
     // Pour chaque rôle : ses pages, dans l'ordre du menu, et sa page d'accueil
     const attendu = {
-        ROLE_ADMIN: [['supervision', 'modeles', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'documents', 'demandes', 'prets', 'recouvrement'], 'supervision'],
-        ROLE_ENGAGEMENTS: [['sce', 'clients', 'comptes', 'documents', 'demandes', 'prets', 'recouvrement'], 'demandes'],
+        ROLE_ADMIN: [['supervision', 'modeles', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'documents', 'assistant', 'demandes', 'prets', 'recouvrement'], 'supervision'],
+        ROLE_ENGAGEMENTS: [['sce', 'clients', 'comptes', 'documents', 'assistant', 'demandes', 'prets', 'recouvrement'], 'demandes'],
         ROLE_FINANCES: [['sce', 'clients', 'comptes', 'guichet', 'demandes', 'prets', 'recouvrement'], 'guichet'],
-        ROLE_SECRETARIAT: [['sce', 'clients', 'comptes', 'fraude', 'documents', 'demandes'], 'fraude'],
+        ROLE_SECRETARIAT: [['sce', 'clients', 'comptes', 'fraude', 'documents', 'assistant', 'demandes'], 'fraude'],
         ROLE_COMMUNICATION: [['sce', 'clients'], 'sce']
     };
 
@@ -52,7 +52,7 @@ avecServeur('pages du personnel, avec les droits du serveur', () => {
         ]);
         expect(menu('ROLE_ENGAGEMENTS')).toEqual([
             ['Tableaux de bord', ['sce']],
-            ['Banque au quotidien', ['clients', 'comptes', 'documents']],
+            ['Banque au quotidien', ['clients', 'comptes', 'documents', 'assistant']],
             ['Crédit', ['demandes', 'prets', 'recouvrement']]
         ]);
         // Le Secrétariat saisit les demandes de prêt (choix « A » du 2026-12-08) : la section Crédit, sans les prêts
@@ -71,10 +71,13 @@ avecServeur('pages du personnel, avec les droits du serveur', () => {
 });
 
 describe('plan du site', () => {
-    it('a trois tableaux de bord, cinq pages de la banque au quotidien et trois pages du crédit', () => {
-        expect(PAGES.map((p) => p.nom)).toEqual(['supervision', 'modeles', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'documents', 'demandes', 'prets', 'recouvrement']);
+    it('a trois tableaux de bord, six pages de la banque au quotidien et trois pages du crédit', () => {
+        expect(PAGES.filter((p) => !p.client).map((p) => p.nom)).toEqual(['supervision', 'modeles', 'sce', 'clients', 'comptes', 'guichet', 'fraude', 'documents', 'assistant', 'demandes', 'prets', 'recouvrement']);
         expect(PAGES.find((p) => p.nom === 'documents')).toMatchObject({ chemin: '/documents', titre: 'Documents', icone: 'pi pi-file', droits: ['CONSULTER_DOCUMENTS'], section: 'quotidien' });
-        expect(SECTIONS.map((s) => s.titre)).toEqual(['Tableaux de bord', 'Banque au quotidien', 'Crédit']);
+        // L'assistant (conception du 2026-12-09) : ouvert à qui lit les documents, jamais page d'accueil
+        expect(PAGES.find((p) => p.nom === 'assistant')).toMatchObject({ chemin: '/assistant', titre: 'Assistant', icone: 'pi pi-comments', droits: ['CONSULTER_DOCUMENTS'], section: 'quotidien' });
+        expect(ORDRE_ACCUEIL).not.toContain('assistant');
+        expect(SECTIONS.map((s) => s.titre)).toEqual(['Tableaux de bord', 'Banque au quotidien', 'Crédit', 'Mon espace', 'Mon crédit']);
         expect(PAGES.filter((p) => p.section === 'tableaux').map((p) => p.nom)).toEqual(['supervision', 'modeles', 'sce']);
         expect(PAGES.find((p) => p.nom === 'modeles')).toMatchObject({ chemin: '/modeles-fraude', titre: 'Modèles de fraude', icone: 'pi pi-microchip-ai', droits: ['GERER_MODELES'], section: 'tableaux' });
         expect(PAGES.filter((p) => p.section === 'credit').map((p) => [p.chemin, p.titre, p.droits])).toEqual([
@@ -88,6 +91,50 @@ describe('plan du site', () => {
                 page.nom
             ).toContain(page.section)
         );
+    });
+
+    it('range à part les pages du client, sans permission', () => {
+        expect(PAGES.filter((p) => p.client).map((p) => [p.nom, p.chemin, p.titre, p.icone, p.section])).toEqual([
+            ['espace', '/mon-espace', 'Accueil', 'pi pi-home', 'monEspace'],
+            ['mesComptes', '/mes-comptes', 'Mes comptes', 'pi pi-wallet', 'monEspace'],
+            ['virement', '/virement', 'Virement', 'pi pi-arrow-right-arrow-left', 'monEspace'],
+            ['mesDocuments', '/mes-documents', 'Mes documents', 'pi pi-file', 'monEspace'],
+            ['mesDemandes', '/mes-demandes', 'Mes demandes de prêt', 'pi pi-inbox', 'monCredit'],
+            ['mesPrets', '/mes-prets', 'Mes prêts', 'pi pi-briefcase', 'monCredit']
+        ]);
+        expect(PAGES.find((p) => p.nom === 'mesDocuments')).toEqual({
+            nom: 'mesDocuments',
+            chemin: '/mes-documents',
+            titre: 'Mes documents',
+            icone: 'pi pi-file',
+            droits: [],
+            section: 'monEspace',
+            client: true,
+            resume: 'Vos pièces : dépôt, suivi de la vérification et aperçu.'
+        });
+        expect(PAGES.find((p) => p.nom === 'mesPrets')).toEqual({
+            nom: 'mesPrets',
+            chemin: '/mes-prets',
+            titre: 'Mes prêts',
+            icone: 'pi pi-briefcase',
+            droits: [],
+            section: 'monCredit',
+            client: true,
+            resume: 'Vos prêts, leur échéancier et ce qui reste à payer.'
+        });
+        expect(PAGES.find((p) => p.nom === 'mesDemandes')).toEqual({
+            nom: 'mesDemandes',
+            chemin: '/mes-demandes',
+            titre: 'Mes demandes de prêt',
+            icone: 'pi pi-inbox',
+            droits: [],
+            section: 'monCredit',
+            client: true,
+            resume: 'Vos demandes de prêt, nos produits, le dépôt et l’annulation.'
+        });
+        PAGES.filter((p) => p.client).forEach((page) => expect(page, page.nom).toMatchObject({ client: true, droits: [] }));
+        // Les pages du personnel n'ont pas la clé : elles restent comme avant
+        PAGES.filter((p) => !p.client).forEach((page) => expect(page, page.nom).not.toHaveProperty('client'));
     });
 
     it('ouvre le guichet à qui fait les opérations ou les consulte seulement', () => {
@@ -105,6 +152,26 @@ describe('plan du site', () => {
         expect(new Set(PAGES.map((p) => p.nom)).size).toBe(PAGES.length);
         expect(new Set(PAGES.map((p) => p.chemin)).size).toBe(PAGES.length);
         PAGES.forEach((page) => expect(page.resume, page.nom).toBeTruthy());
+    });
+});
+
+describe('espace du client', () => {
+    it('pages du client : les siennes seulement, quels que soient les droits', () => {
+        expect(pagesPour(peutAvec(new Set(['CONSULTER_COMPTES'])), true)).toEqual(PAGES.filter((p) => p.client));
+        expect(pagesPour(peutAvec(new Set()), true).map((p) => p.nom)).not.toContain('sce');
+        expect(pageDAccueil(peutAvec(new Set(['CONSULTER_COMPTES'])), true).nom).toBe('espace');
+        expect(pageDAccueil(peutAvec(new Set()), true).nom).toBe('espace');
+        expect(menuPour(peutAvec(new Set()), true).map((s) => [s.titre, s.pages.map((p) => p.nom)])).toEqual([
+            ['Mon espace', ['espace', 'mesComptes', 'virement', 'mesDocuments']],
+            ['Mon crédit', ['mesDemandes', 'mesPrets']]
+        ]);
+    });
+
+    it('pagePourChemin : la page d’une adresse', () => {
+        expect(pagePourChemin('/supervision?onglet=journal')?.nom).toBe('supervision');
+        expect(pagePourChemin('/mon-espace#haut')).toMatchObject({ nom: 'espace', client: true });
+        expect(pagePourChemin('/nulle/part')).toBeUndefined();
+        expect(pagePourChemin(undefined)).toBeUndefined();
     });
 });
 

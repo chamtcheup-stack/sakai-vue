@@ -1,0 +1,368 @@
+import { fauxServeur, jeton, profil } from '@/essais/fauxServeur';
+import { nombre } from '@/service/format';
+import { brancherSession } from '@/service/http';
+import { connecter, deconnecter, ESPACE_PERSONNEL, session, terminer } from '@/service/session';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
+import PrimeVue from 'primevue/config';
+import Toast from 'primevue/toast';
+import ToastService from 'primevue/toastservice';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { h } from 'vue';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import Assistant from './Assistant.vue';
+
+const SECRETARIAT = profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'CONSULTER_DOCUMENTS', 'VERIFIER_DOCUMENTS']);
+const ADMIN = profil('ROLE_ADMIN', ['CONSULTER_MIGRATION', 'CONSULTER_DOCUMENTS', 'GERER_ASSISTANT']);
+
+const REPONSE = {
+    reponse: 'Le client fournit sa carte d’identité.\nPuis ses trois derniers bulletins de salaire <b>récents</b>.',
+    sources: [
+        { titre: 'Procédure prêt', numero: 2, score: 0.913, extrait: 'Pièces à fournir : carte d’identité, trois bulletins.' },
+        { titre: 'Conditions des prêts scolaires', numero: 1, score: 0.874, extrait: 'Le prêt scolaire est ouvert aux parents.' }
+    ]
+};
+const PANNE = "L'assistant ne peut pas joindre Amazon Bedrock : trop de demandes en même temps, réessayez dans un instant.";
+const INACTIF = 'L’assistant n’est pas activé sur le serveur. Prévenez l’administrateur.';
+const resume = (idTexte, titre, nombrePassages, dateMiseAJour = '2026-12-09T10:00:00') => ({ idTexte, titre, dateMiseAJour, nombrePassages });
+
+// Les messages (toasts) et les fenêtres s'affichent hors du composant, dans le corps du document
+const ecran = new DOMWrapper(document.body);
+let page;
+let router;
+let appels;
+let textes;
+
+async function ouvrir(leProfil, reponses = {}, adresse = '/assistant') {
+    appels = fauxServeur({
+        'POST /auth/dashboard/connexion': () => ({ donnees: jeton('jeton-1') }),
+        'GET /moi': { donnees: leProfil },
+        'GET /rag/textes': () => ({ donnees: textes }),
+        ...reponses
+    });
+    await connecter(ESPACE_PERSONNEL, 'essai@exemple.test', 'secret-1');
+    router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/assistant', name: 'assistant', component: Assistant }] });
+    await router.push(adresse);
+    page = mount({ render: () => [h(Toast), h(Assistant)] }, { global: { plugins: [PrimeVue, ToastService, router] }, attachTo: document.body });
+    await flushPromises();
+}
+
+const bouton = (texte) => ecran.findAll('button').find((b) => b.text() === texte || b.attributes('aria-label') === texte);
+const dialogue = (titre) => ecran.findAll('.p-dialog').find((d) => d.find('.p-dialog-title').text() === titre);
+const appelsA = (cle) => appels.filter((a) => a.cle === cle);
+const onglets = () => ecran.findAll('[role="tab"]').map((o) => o.text());
+const zoneReponse = () => ecran.find('#reponse-assistant');
+const sources = () => ecran.findAll('#reponse-assistant li');
+const lignes = () =>
+    ecran.findAll('table tbody tr').map((tr) =>
+        tr
+            .findAll('td')
+            .map((td) => td.text())
+            .slice(0, 3)
+    );
+const notifications = () => ecran.find('.p-toast').text();
+
+async function cliquer(texte) {
+    await bouton(texte).trigger('click');
+    await flushPromises();
+}
+
+async function poser(question) {
+    await ecran.find('#question').setValue(question);
+    await cliquer('Poser la question');
+}
+
+async function ongletTextes() {
+    await ecran
+        .findAll('[role="tab"]')
+        .find((o) => o.text() === 'Textes de l’assistant')
+        .trigger('click');
+    await flushPromises();
+}
+
+describe('assistant', () => {
+    beforeEach(() => {
+        brancherSession({ jeton: () => session.jeton, sessionExpiree: terminer });
+        textes = [resume(5, 'Conditions des prêts scolaires', 3), resume(3, 'Procédure prêt', 7, '2026-12-10T08:30:00')];
+    });
+
+    afterEach(() => {
+        page?.unmount();
+        page = null;
+        deconnecter();
+        document.body.innerHTML = '';
+    });
+
+    describe('question', () => {
+        it('s’ouvre au Secrétariat sans l’onglet des textes, même demandé dans l’adresse', async () => {
+            await ouvrir(SECRETARIAT, {}, '/assistant?onglet=textes');
+            expect(onglets()).toEqual(['Poser une question']);
+            expect(ecran.find('#question').exists()).toBe(true);
+            expect(ecran.text()).toContain('Votre question part chez Amazon Bedrock : n’y mettez aucune donnée personnelle d’un client.');
+            expect(appelsA('GET /rag/textes')).toHaveLength(0);
+        });
+
+        it('arrête une question vide sous le champ, sans rien envoyer', async () => {
+            await ouvrir(SECRETARIAT);
+            await poser('   ');
+            expect(ecran.find('#question-erreur').text()).toBe('La question est obligatoire.');
+            expect(appelsA('POST /rag/question')).toHaveLength(0);
+            // Corriger la question efface l'erreur
+            await ecran.find('#question').setValue('Bonjour ?');
+            expect(ecran.find('#question-erreur').exists()).toBe(false);
+        });
+
+        it('compte les caractères de la question, 1 000 au plus', async () => {
+            await ouvrir(SECRETARIAT);
+            expect(ecran.find('#question').attributes('maxlength')).toBe('1000');
+            await ecran.find('#question').setValue('Quelles pièces ?');
+            expect(ecran.find('#question-compteur').text()).toBe(`${nombre(16)} / ${nombre(1000)}`);
+        });
+
+        it('attend la réponse jusqu’à 150 s, puis l’affiche en texte simple avec ses sources', async () => {
+            let repondre;
+            await ouvrir(SECRETARIAT, { 'POST /rag/question': () => new Promise((resolve) => (repondre = () => resolve({ donnees: REPONSE }))) });
+            await poser('  Quelles pièces pour un prêt scolaire ?  ');
+
+            expect(bouton('L’assistant rédige sa réponse…').attributes('disabled')).toBeDefined();
+            expect(appelsA('POST /rag/question').map((a) => [a.corps, a.delai])).toEqual([[{ question: 'Quelles pièces pour un prêt scolaire ?' }, 150_000]]);
+            repondre();
+            await flushPromises();
+
+            expect(zoneReponse().attributes('aria-live')).toBe('polite');
+            // Le texte du modèle n'est jamais lu comme du HTML ; ses retours à la ligne sont gardés
+            expect(zoneReponse().find('.texte-reponse').element.textContent).toBe(REPONSE.reponse);
+            expect(zoneReponse().find('.texte-reponse').classes()).toContain('whitespace-pre-line');
+            expect(zoneReponse().find('b').exists()).toBe(false);
+            // Les sources, dans l'ordre reçu, sans leur score
+            expect(sources().map((s) => s.find('.source-titre').text())).toEqual(['Procédure prêt, passage 2', 'Conditions des prêts scolaires, passage 1']);
+            expect(zoneReponse().text()).not.toMatch(/0[,.]9|91|87/);
+            // La question reste dans le champ
+            expect(ecran.find('#question').element.value).toBe('  Quelles pièces pour un prêt scolaire ?  ');
+            expect(bouton('Poser la question').attributes('disabled')).toBeUndefined();
+        });
+
+        it('déplie l’extrait d’une source à la demande', async () => {
+            await ouvrir(SECRETARIAT, { 'POST /rag/question': { donnees: REPONSE } });
+            await poser('Quelles pièces ?');
+            const [premiere, seconde] = sources();
+            expect(premiere.find('blockquote').isVisible()).toBe(false);
+            expect(premiere.find('button').text()).toBe('Voir le passage');
+            expect(premiere.find('button').attributes('aria-expanded')).toBe('false');
+
+            await premiere.find('button').trigger('click');
+            expect(premiere.find('blockquote').isVisible()).toBe(true);
+            expect(premiere.find('blockquote').text()).toBe('Pièces à fournir : carte d’identité, trois bulletins.');
+            expect(premiere.find('button').text()).toBe('Masquer le passage');
+            expect(premiere.find('button').attributes('aria-expanded')).toBe('true');
+            expect(seconde.find('blockquote').isVisible()).toBe(false);
+
+            await premiere.find('button').trigger('click');
+            expect(premiere.find('blockquote').isVisible()).toBe(false);
+        });
+
+        it('sans aucun texte, affiche la réponse du serveur sans rubrique Sources', async () => {
+            const AUCUN = "L'assistant ne connaît encore aucun texte de l'entreprise : l'administrateur doit en ajouter.";
+            await ouvrir(SECRETARIAT, { 'POST /rag/question': { donnees: { reponse: AUCUN, sources: [] } } });
+            await poser('Quelles pièces ?');
+            expect(zoneReponse().text()).toContain(AUCUN);
+            expect(zoneReponse().text()).not.toContain('Sources');
+        });
+
+        it('montre sous le champ un refus du serveur sur la question', async () => {
+            await ouvrir(SECRETARIAT, { 'POST /rag/question': { statut: 400, donnees: { erreur: 'Requête invalide', champs: { question: 'La question fait 1 000 caractères au plus.' } } } });
+            await poser('Bonjour ?');
+            expect(ecran.find('#question-erreur').text()).toBe('La question fait 1 000 caractères au plus.');
+            expect(zoneReponse().find('.p-message').exists()).toBe(false);
+        });
+
+        it('montre une panne au-dessus de la réponse, et retire la réponse précédente', async () => {
+            let panne = false;
+            await ouvrir(SECRETARIAT, { 'POST /rag/question': () => (panne ? { statut: 503, donnees: { erreur: PANNE } } : { donnees: REPONSE }) });
+            await poser('Quelles pièces ?');
+            expect(zoneReponse().find('.texte-reponse').exists()).toBe(true);
+
+            panne = true;
+            await poser('Et pour un prêt immobilier ?');
+            // En tête de la zone de réponse (dans les tests, la transition du message est un élément à part entière)
+            expect(zoneReponse().element.firstElementChild.textContent).toContain(PANNE);
+            expect(zoneReponse().find('.p-message').text()).toContain(PANNE);
+            expect(zoneReponse().find('.texte-reponse').exists()).toBe(false);
+            expect(sources()).toHaveLength(0);
+        });
+
+        it('dit que l’assistant n’est pas activé quand le serveur ne connaît pas la question', async () => {
+            await ouvrir(SECRETARIAT);
+            await poser('Bonjour ?');
+            expect(zoneReponse().find('.p-message').text()).toContain(INACTIF);
+        });
+    });
+
+    describe('textes de l’assistant', () => {
+        it('s’ouvrent à l’administrateur dans un second onglet, gardé dans l’adresse', async () => {
+            await ouvrir(ADMIN);
+            expect(onglets()).toEqual(['Poser une question', 'Textes de l’assistant']);
+            expect(appelsA('GET /rag/textes')).toHaveLength(0);
+
+            await ongletTextes();
+            expect(router.currentRoute.value.query.onglet).toBe('textes');
+            expect(appelsA('GET /rag/textes')).toHaveLength(1);
+            expect(lignes()).toEqual([
+                ['Conditions des prêts scolaires', '09/12/2026', '3'],
+                ['Procédure prêt', '10/12/2026', '7']
+            ]);
+        });
+
+        it('liste vide : invite à ajouter les procédures et les conditions', async () => {
+            textes = [];
+            await ouvrir(ADMIN, {}, '/assistant?onglet=textes');
+            expect(ecran.text()).toContain('Aucun texte pour l’instant. Ajoutez les procédures et les conditions que l’assistant doit connaître.');
+            expect(bouton('Ajouter un texte').attributes('disabled')).toBeUndefined();
+        });
+
+        it('dit que l’assistant n’est pas activé quand la liste répond 404, et n’offre pas d’ajout', async () => {
+            await ouvrir(ADMIN, { 'GET /rag/textes': { statut: 404 } }, '/assistant?onglet=textes');
+            expect(ecran.text()).toContain(INACTIF);
+            expect(bouton('Ajouter un texte').attributes('disabled')).toBeDefined();
+        });
+
+        it('ajoute un texte : contrôle sur place, analyse jusqu’à 300 s, puis la liste est relue', async () => {
+            let finir;
+            await ouvrir(
+                ADMIN,
+                {
+                    'POST /rag/textes': () =>
+                        new Promise(
+                            (resolve) =>
+                                (finir = () => {
+                                    textes = [...textes, resume(9, 'Horaires des agences', 1, '2026-12-17T09:00:00')];
+                                    resolve({ statut: 201, donnees: resume(9, 'Horaires des agences', 1, '2026-12-17T09:00:00') });
+                                })
+                        )
+                },
+                '/assistant?onglet=textes'
+            );
+            await cliquer('Ajouter un texte');
+            const fenetre = dialogue('Ajouter un texte');
+            expect(fenetre.text()).toContain('Ce texte part chez Amazon Bedrock pour être analysé.');
+            expect(fenetre.find('#titre-texte').attributes('maxlength')).toBe('255');
+
+            await cliquer('Ajouter le texte');
+            expect(fenetre.find('#titre-texte-erreur').text()).toBe('Le titre est obligatoire.');
+            expect(fenetre.find('#contenu-texte-erreur').text()).toBe('Le texte est obligatoire.');
+            expect(appelsA('POST /rag/textes')).toHaveLength(0);
+
+            await fenetre.find('#titre-texte').setValue('  Horaires des agences  ');
+            await fenetre.find('#contenu-texte').setValue('Les agences ouvrent de 8 h à 15 h 30.\n');
+            expect(fenetre.find('#contenu-texte-compteur').text()).toBe(`${nombre(38)} / ${nombre(100_000)} caractères`);
+            await cliquer('Ajouter le texte');
+
+            // Pendant l'analyse, la fenêtre ne se ferme pas
+            expect(bouton('Analyse du texte…').attributes('disabled')).toBeDefined();
+            expect(dialogue('Ajouter un texte').find('.p-dialog-close-button').exists()).toBe(false);
+            expect(appelsA('POST /rag/textes').map((a) => [a.corps, a.delai])).toEqual([[{ titre: 'Horaires des agences', texte: 'Les agences ouvrent de 8 h à 15 h 30.' }, 300_000]]);
+
+            finir();
+            await flushPromises();
+            expect(dialogue('Ajouter un texte')).toBeUndefined();
+            expect(notifications()).toContain('Texte ajouté');
+            expect(notifications()).toContain('Horaires des agences');
+            expect(appelsA('GET /rag/textes')).toHaveLength(2);
+            expect(lignes().map(([titre]) => titre)).toContain('Horaires des agences');
+        });
+
+        it('signale un texte trop long au lieu de le couper', async () => {
+            await ouvrir(ADMIN, {}, '/assistant?onglet=textes');
+            await cliquer('Ajouter un texte');
+            const fenetre = dialogue('Ajouter un texte');
+            expect(fenetre.find('#contenu-texte').attributes('maxlength')).toBeUndefined();
+            await fenetre.find('#titre-texte').setValue('Long');
+            await fenetre.find('#contenu-texte').setValue('x'.repeat(100_001));
+            expect(fenetre.find('#contenu-texte-compteur').classes()).toContain('champ-erreur');
+            await cliquer('Ajouter le texte');
+            expect(fenetre.find('#contenu-texte-erreur').text()).toBe('Le texte fait 100 000 caractères au plus.');
+            expect(appelsA('POST /rag/textes')).toHaveLength(0);
+        });
+
+        it('montre un titre en double sous son champ, et une panne en haut de la fenêtre', async () => {
+            let reponse = { statut: 400, donnees: { erreur: 'Requête invalide', champs: { titre: 'Un autre texte porte déjà ce titre.' } } };
+            await ouvrir(ADMIN, { 'POST /rag/textes': () => reponse }, '/assistant?onglet=textes');
+            await cliquer('Ajouter un texte');
+            const fenetre = dialogue('Ajouter un texte');
+            await fenetre.find('#titre-texte').setValue('PROCÉDURE PRÊT');
+            await fenetre.find('#contenu-texte').setValue('Autre version.');
+            await cliquer('Ajouter le texte');
+            expect(fenetre.find('#titre-texte-erreur').text()).toBe('Un autre texte porte déjà ce titre.');
+            expect(fenetre.find('.p-message').exists()).toBe(false);
+
+            reponse = { statut: 503, donnees: { erreur: PANNE } };
+            await fenetre.find('#titre-texte').setValue('Procédure prêt, version 2');
+            await cliquer('Ajouter le texte');
+            expect(fenetre.find('.p-message').text()).toContain(PANNE);
+            expect(dialogue('Ajouter un texte')).toBeDefined();
+            expect(appelsA('GET /rag/textes')).toHaveLength(1);
+        });
+
+        it('modifie un texte : son contenu est relu, puis remplacé', async () => {
+            await ouvrir(
+                ADMIN,
+                {
+                    'GET /rag/textes/3': { donnees: { ...resume(3, 'Procédure prêt', 7), texte: 'Ancienne procédure.' } },
+                    'PUT /rag/textes/3': { donnees: resume(3, 'Procédure prêt', 2, '2026-12-17T11:00:00') }
+                },
+                '/assistant?onglet=textes'
+            );
+            await cliquer('Modifier Procédure prêt');
+            const fenetre = dialogue('Modifier le texte');
+            expect(fenetre.find('#titre-texte').element.value).toBe('Procédure prêt');
+            expect(fenetre.find('#contenu-texte').element.value).toBe('Ancienne procédure.');
+
+            await fenetre.find('#contenu-texte').setValue('Nouvelle procédure.');
+            await cliquer('Enregistrer');
+            expect(appelsA('PUT /rag/textes/3').map((a) => [a.corps, a.delai])).toEqual([[{ titre: 'Procédure prêt', texte: 'Nouvelle procédure.' }, 300_000]]);
+            expect(dialogue('Modifier le texte')).toBeUndefined();
+            expect(notifications()).toContain('Texte modifié');
+            expect(appelsA('GET /rag/textes')).toHaveLength(2);
+        });
+
+        it('un texte disparu entre-temps : le dit, sans rien proposer d’enregistrer', async () => {
+            await ouvrir(ADMIN, { 'GET /rag/textes/3': { statut: 404, donnees: { erreur: 'Texte introuvable' } } }, '/assistant?onglet=textes');
+            await cliquer('Modifier Procédure prêt');
+            const fenetre = dialogue('Modifier le texte');
+            expect(fenetre.find('.p-message').text()).toContain('Texte introuvable');
+            expect(fenetre.find('#titre-texte').exists()).toBe(false);
+            expect(bouton('Enregistrer').attributes('disabled')).toBeDefined();
+        });
+
+        it('supprime un texte après confirmation seulement', async () => {
+            await ouvrir(
+                ADMIN,
+                {
+                    'DELETE /rag/textes/3': () => {
+                        textes = textes.filter((t) => t.idTexte !== 3);
+                        return { statut: 204 };
+                    }
+                },
+                '/assistant?onglet=textes'
+            );
+            await cliquer('Supprimer Procédure prêt');
+            expect(dialogue('Supprimer le texte').text()).toContain('Supprimer « Procédure prêt » ? L’assistant ne s’en servira plus.');
+            await cliquer('Annuler');
+            expect(dialogue('Supprimer le texte')).toBeUndefined();
+            expect(appelsA('DELETE /rag/textes/3')).toHaveLength(0);
+
+            await cliquer('Supprimer Procédure prêt');
+            await cliquer('Confirmer la suppression');
+            expect(appelsA('DELETE /rag/textes/3')).toHaveLength(1);
+            expect(dialogue('Supprimer le texte')).toBeUndefined();
+            expect(notifications()).toContain('Texte supprimé');
+            expect(lignes()).toEqual([['Conditions des prêts scolaires', '09/12/2026', '3']]);
+        });
+
+        it('un refus de suppression reste dans la fenêtre', async () => {
+            await ouvrir(ADMIN, { 'DELETE /rag/textes/3': { statut: 503, donnees: { erreur: 'Base indisponible' } } }, '/assistant?onglet=textes');
+            await cliquer('Supprimer Procédure prêt');
+            await cliquer('Confirmer la suppression');
+            expect(dialogue('Supprimer le texte').find('.p-message').text()).toContain('Base indisponible');
+        });
+    });
+});

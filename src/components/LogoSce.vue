@@ -1,13 +1,23 @@
 <script setup>
-// Logo texte SCE, rouge et blanc, en attendant le fichier officiel. « inverse » : pour un fond rouge.
-defineProps({ inverse: { type: Boolean, default: false } });
+// Logo officiel de la SCE, détouré du fichier remis par la société (fond transparent, rouge du logo #cd3424).
+// « court » : la flamme et SCE, lisible en petit (barre du haut) ; « complet » : avec « Société Camerounaise
+// d’Equipement » ; « complet-blanc » : le même en blanc, pour un fond rouge.
+import { computed } from 'vue';
+import complet from '@/images/logo-sce.png';
+import completBlanc from '@/images/logo-sce-blanc.png';
+import court from '@/images/logo-sce-court.png';
+
+const IMAGES = { court, complet, 'complet-blanc': completBlanc };
+
+const props = defineProps({
+    variante: { type: String, default: 'court', validator: (valeur) => ['court', 'complet', 'complet-blanc'].includes(valeur) }
+});
+
+const source = computed(() => IMAGES[props.variante]);
 </script>
 
 <template>
-    <svg viewBox="0 0 132 48" role="img" aria-label="SCE" class="logo-sce" :class="{ inverse }">
-        <rect x="1" y="1" width="130" height="46" rx="10" class="fond" />
-        <text x="66" y="34.5" text-anchor="middle" class="lettres">SCE</text>
-    </svg>
+    <img :src="source" alt="SCE — Société Camerounaise d’Equipement" class="logo-sce" />
 </template>
 
 <style scoped>
@@ -15,25 +25,5 @@ defineProps({ inverse: { type: Boolean, default: false } });
     height: 2.25rem;
     width: auto;
     display: block;
-}
-
-.fond {
-    fill: #c8102e;
-}
-
-.lettres {
-    fill: #ffffff;
-    font-family: 'Segoe UI', system-ui, Arial, sans-serif;
-    font-size: 30px;
-    font-weight: 800;
-    letter-spacing: 4px;
-}
-
-.inverse .fond {
-    fill: #ffffff;
-}
-
-.inverse .lettres {
-    fill: #c8102e;
 }
 </style>

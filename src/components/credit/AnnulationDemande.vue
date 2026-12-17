@@ -10,11 +10,16 @@ import { computed, reactive, watch } from 'vue';
  * /api/demandes-pret/{id}/annuler, droit SAISIR_DEMANDES) : le motif est obligatoire quand la banque annule, 255
  * caractères au plus. Si la demande a été décidée entre-temps, le refus du serveur reste dans la fenêtre et la fiche se
  * relit (« perimee ») : la confirmation se désactive dès que la demande n'est plus en attente.
+ *
+ * Mode client (« Mes demandes de prêt ») : le client retire lui-même sa demande ; le motif est facultatif, et le serveur
+ * écrit « Annulée par le client » quand il manque.
  */
 const visible = defineModel('visible', { type: Boolean, default: false });
 const props = defineProps({
     /** La demande affichée par la fiche (idDemande, nomClient, montantSouhaite, dureeSouhaiteeMois, statut). */
-    demande: { type: Object, required: true }
+    demande: { type: Object, required: true },
+    /** Le client annule sa propre demande. */
+    pourClient: { type: Boolean, default: false }
 });
 const emit = defineEmits(['annulee', 'perimee']);
 
@@ -34,14 +39,15 @@ watch(visible, (ouvert) => {
 
 async function annuler() {
     const motif = (saisie.motif ?? '').trim();
-    if (!motif) {
+    if (!motif && !props.pourClient) {
         vider();
         erreurs.motif = 'Le motif est obligatoire : il explique l’annulation.';
         return;
     }
     let annulee = null;
     const reussi = await envoyer(async () => {
-        annulee = (await http.post(`/demandes-pret/${props.demande.idDemande}/annuler`, { motif })).data;
+        // Sans motif (client seulement), le corps est vide
+        annulee = (await http.post(`/demandes-pret/${props.demande.idDemande}/annuler`, motif ? { motif } : {})).data;
     });
     if (reussi) {
         visible.value = false;
@@ -56,9 +62,16 @@ async function annuler() {
 <template>
     <Dialog v-model:visible="visible" modal header="Annuler la demande" class="w-full max-w-lg mx-4" :closable="!occupe" :close-on-escape="!occupe">
         <form id="formulaire-annulation" class="flex flex-col gap-5 pt-1" novalidate @submit.prevent="annuler">
-            <p class="m-0">Demande n° {{ demande.idDemande }} de {{ demande.nomClient || 'ce client' }} : {{ montant(demande.montantSouhaite) }} sur {{ demande.dureeSouhaiteeMois }} mois.</p>
+            <p v-if="pourClient" class="m-0">Demande n° {{ demande.idDemande }} : {{ montant(demande.montantSouhaite) }} sur {{ demande.dureeSouhaiteeMois }} mois.</p>
+            <p v-else class="m-0">Demande n° {{ demande.idDemande }} de {{ demande.nomClient || 'ce client' }} : {{ montant(demande.montantSouhaite) }} sur {{ demande.dureeSouhaiteeMois }} mois.</p>
             <Message v-if="message" severity="error" icon="pi pi-exclamation-circle">{{ message }}</Message>
-            <Champ id="motif-annulation" libelle="Motif de l’annulation" :erreur="erreurs.motif" aide="Par exemple : à la demande du client, par téléphone." obligatoire>
+            <Champ
+                id="motif-annulation"
+                libelle="Motif de l’annulation"
+                :erreur="erreurs.motif"
+                :aide="pourClient ? 'Facultatif : pourquoi vous retirez votre demande.' : 'Par exemple : à la demande du client, par téléphone.'"
+                :obligatoire="!pourClient"
+            >
                 <Textarea id="motif-annulation" v-model="saisie.motif" rows="3" maxlength="255" auto-resize :invalid="!!erreurs.motif" fluid />
             </Champ>
             <p class="m-0 font-medium">L’annulation est définitive.</p>

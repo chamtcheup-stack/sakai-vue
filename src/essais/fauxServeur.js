@@ -34,4 +34,5 @@ export function jeton(nom, { minutes = 60, heuresDeSession = 12 } = {}) {
 /** Un profil du personnel, tel que le rend GET /moi. */
 export const profil = (role, actions = [], id = 1) => ({ type: 'PERSONNEL', id, email: 'essai@exemple.test', role, nomAffiche: 'Compte Essai', actionsDashboard: actions, personnel: {} });
 
-export const profilClient = () => ({ type: 'CLIENT', id: 7, email: 'client@exemple.test', role: 'ROLE_CLIENT', nomAffiche: 'Client Essai', client: {} });
+/** Un profil de client, tel que le rend GET /moi : aucune permission, et sa fiche (ClientDTO) dans « client ». */
+export const profilClient = (client = {}) => ({ type: 'CLIENT', id: 7, email: 'client@exemple.test', role: 'ROLE_CLIENT', nomAffiche: 'Client Essai', actionsDashboard: [], client });

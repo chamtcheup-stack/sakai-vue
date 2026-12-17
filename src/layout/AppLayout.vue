@@ -1,7 +1,7 @@
 <script setup>
 import { useLayout } from '@/layout/composables/layout';
 import { pagesPour } from '@/navigation';
-import { peut } from '@/service/session';
+import { estClient, peut } from '@/service/session';
 import { computed } from 'vue';
 import AppFooter from './AppFooter.vue';
 import AppSidebar from './AppSidebar.vue';
@@ -9,8 +9,8 @@ import AppTopbar from './AppTopbar.vue';
 
 const { layoutConfig, layoutState, hideMobileMenu } = useLayout();
 
-// Une seule page permise (tout le personnel sauf l'administrateur) : pas de menu, la page prend toute la largeur
-const avecMenu = computed(() => pagesPour(peut).length > 1);
+// Une seule page permise : pas de menu, la page prend toute la largeur. Un client compte les pages de son espace.
+const avecMenu = computed(() => pagesPour(peut, estClient.value).length > 1);
 
 const containerClass = computed(() => {
     return {

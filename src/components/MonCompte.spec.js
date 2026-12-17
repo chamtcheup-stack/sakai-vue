@@ -1,6 +1,6 @@
-import { fauxServeur, jeton } from '@/essais/fauxServeur';
+import { fauxServeur, jeton, profilClient } from '@/essais/fauxServeur';
 import { brancherSession } from '@/service/http';
-import { connecter, deconnecter, ESPACE_PERSONNEL, session, terminer } from '@/service/session';
+import { connecter, deconnecter, ESPACE_CLIENT, ESPACE_PERSONNEL, session, terminer } from '@/service/session';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import PrimeVue from 'primevue/config';
 import ToastService from 'primevue/toastservice';
@@ -30,6 +30,24 @@ async function ouvrir(reponses = {}) {
         ...reponses
     });
     await connecter(ESPACE_PERSONNEL, 'awa@exemple.test', 'secret-1');
+    page = mount(MonCompte, { props: { visible: false }, global: { plugins: [PrimeVue, ToastService] }, attachTo: document.body });
+    await page.setProps({ visible: true });
+    await flushPromises();
+    appels.length = 0;
+}
+
+// La fiche d'un client (ClientDTO), telle que GET /moi la rend dans « client »
+const FICHE_CLIENT = { telephone: '+237 690 00 00 07', adresse: '12 rue des Palmiers', ville: 'Douala', nomAgence: 'Agence Bonanjo', nomConseiller: 'Ngo Marie', dateInscription: '2024-03-15', revenuMensuel: 350000, chargesMensuelles: 90000 };
+const simple = (texte) => texte.replace(/[\s\u00a0\u202f]+/g, ' ');
+
+async function ouvrirClient(reponses = {}) {
+    appels = fauxServeur({
+        'POST /auth/client/connexion': () => ({ donnees: jeton('jeton-c') }),
+        'GET /moi': { donnees: profilClient(FICHE_CLIENT) },
+        'POST /moi/mot-de-passe': { statut: 204 },
+        ...reponses
+    });
+    await connecter(ESPACE_CLIENT, 'client@exemple.test', 'secret-1');
     page = mount(MonCompte, { props: { visible: false }, global: { plugins: [PrimeVue, ToastService] }, attachTo: document.body });
     await page.setProps({ visible: true });
     await flushPromises();
@@ -74,6 +92,31 @@ describe('fenêtre Mon compte', () => {
         expect(appels).toEqual([expect.objectContaining({ cle: 'POST /moi/mot-de-passe', corps: { motDePasseActuel: 'Ancien-2026', nouveauMotDePasse: 'Nouveau-2026' } })]);
         expect(page.emitted('update:visible').at(-1)).toEqual([false]);
         expect(ecran.find('#actuel').exists()).toBe(false); // fenêtre fermée
+    });
+
+    it('client : sa fiche en lecture, et où la corriger', async () => {
+        await ouvrirClient();
+        const valeurs = ecran.findAll('.infos dd');
+        // Ses lignes, dans cet ordre, et rien du personnel (ni nom d'utilisateur, ni rôle, ni poste)
+        expect(ecran.findAll('.infos dt').map((dt, i) => [dt.text(), simple(valeurs[i].text())])).toEqual([
+            ['Nom', 'Client Essai'],
+            ['Adresse e-mail', 'client@exemple.test'],
+            ['Téléphone', '+237 690 00 00 07'],
+            ['Adresse', '12 rue des Palmiers, Douala'],
+            ['Agence', 'Agence Bonanjo'],
+            ['Conseiller', 'Ngo Marie'],
+            ['Client depuis le', '15/03/2024'],
+            ['Revenus mensuels déclarés', '350 000 FCFA'],
+            ['Charges mensuelles déclarées', '90 000 FCFA']
+        ]);
+        expect(ecran.text()).toContain('La banque s’en sert pour étudier vos demandes de prêt. Pour corriger ces informations, adressez-vous à votre agence.');
+    });
+
+    it('client : change son mot de passe comme le personnel', async () => {
+        await ouvrirClient();
+        await saisir('Ancien-2026', 'Nouveau-2026', 'Nouveau-2026');
+        expect(appels).toEqual([expect.objectContaining({ cle: 'POST /moi/mot-de-passe', corps: { motDePasseActuel: 'Ancien-2026', nouveauMotDePasse: 'Nouveau-2026' } })]);
+        expect(page.emitted('update:visible').at(-1)).toEqual([false]);
     });
 
     it('place l’erreur du serveur sous le bon champ', async () => {

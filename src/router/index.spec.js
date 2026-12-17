@@ -1,7 +1,7 @@
-import { fauxServeur, jeton, profil } from '@/essais/fauxServeur';
+import { fauxServeur, jeton, profil, profilClient } from '@/essais/fauxServeur';
 import { PAGES } from '@/navigation';
 import { brancherSession } from '@/service/http';
-import { connecter, deconnecter, ESPACE_PERSONNEL, session, terminer } from '@/service/session';
+import { connecter, deconnecter, ESPACE_CLIENT, ESPACE_PERSONNEL, session, terminer } from '@/service/session';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import router, { garde } from '.';
 
@@ -11,6 +11,11 @@ const ACCUEIL = { name: 'accueil' };
 async function entrer(leProfil) {
     fauxServeur({ 'POST /auth/dashboard/connexion': () => ({ donnees: jeton('jeton-1') }), 'GET /moi': { donnees: leProfil } });
     await connecter(ESPACE_PERSONNEL, leProfil.email, 'secret-1');
+}
+
+async function entrerClient() {
+    fauxServeur({ 'POST /auth/client/connexion': () => ({ donnees: jeton('jeton-c') }), 'GET /moi': { donnees: profilClient() } });
+    await connecter(ESPACE_CLIENT, 'client@exemple.test', 'secret-1');
 }
 
 describe('garde des pages', () => {
@@ -112,8 +117,49 @@ describe('garde des pages', () => {
         expect(aller('/documents')).toEqual(ACCUEIL);
     });
 
+    it('ouvre l’assistant à qui lit les documents, sans en faire une page d’accueil ; pas aux Finances', async () => {
+        expect(router.resolve('/assistant').name).toBe('assistant');
+        await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'CONSULTER_DOCUMENTS', 'CONSULTER_FRAUDE']));
+        expect(aller('/assistant')).toBeUndefined();
+        expect(aller('/assistant?onglet=textes')).toBeUndefined();
+        expect(aller('/')).toEqual({ name: 'fraude' });
+        deconnecter();
+
+        await entrer(profil('ROLE_ENGAGEMENTS', ['CONSULTER_CLIENTS', 'CONSULTER_DEMANDES', 'CONSULTER_DOCUMENTS']));
+        expect(aller('/assistant')).toBeUndefined();
+        expect(aller('/')).toEqual({ name: 'demandes' });
+        deconnecter();
+
+        await entrer(profil('ROLE_FINANCES', ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_OPERATIONS', 'FAIRE_OPERATIONS']));
+        expect(aller('/assistant')).toEqual(ACCUEIL);
+    });
+
     it('déjà connecté, la connexion renvoie à l’accueil', async () => {
         await entrer(profil('ROLE_FINANCES'));
+        expect(aller('/connexion')).toEqual(ACCUEIL);
+    });
+
+    it('envoie le client sur son accueil et lui refuse chaque page du personnel', async () => {
+        await entrerClient();
+        expect(aller('/')).toEqual({ name: 'espace' });
+        expect(aller('/mon-espace')).toBeUndefined();
+        for (const page of PAGES.filter((p) => !p.client)) {
+            expect(aller(page.chemin), page.chemin).toEqual(ACCUEIL);
+        }
+        // La SCE (sans permission) n'est plus ouverte au client : le serveur la lui refuserait
+        expect(aller('/sce')).toEqual(ACCUEIL);
+    });
+
+    it('refuse chaque page du client au personnel', async () => {
+        await entrer(profil('ROLE_ADMIN', ['CONSULTER_MIGRATION', 'GERER_UTILISATEURS', 'CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_OPERATIONS', 'CONSULTER_DEMANDES', 'CONSULTER_PRETS', 'CONSULTER_DOCUMENTS']));
+        for (const page of PAGES.filter((p) => p.client)) {
+            expect(aller(page.chemin), page.chemin).toEqual(ACCUEIL);
+        }
+        expect(aller('/')).toEqual({ name: 'supervision' });
+    });
+
+    it('déjà connecté, le client qui ouvre la connexion revient à l’accueil', async () => {
+        await entrerClient();
         expect(aller('/connexion')).toEqual(ACCUEIL);
     });
 
@@ -127,5 +173,7 @@ describe('garde des pages', () => {
 
     it('a une route pour chaque page du plan', () => {
         PAGES.forEach((page) => expect(router.resolve(page.chemin).name).toBe(page.nom));
+        // Et une vue : une page du plan sans vue s'ouvrirait vide
+        PAGES.forEach((page) => expect(router.resolve(page.chemin).matched.at(-1).components?.default, page.nom).toBeTruthy());
     });
 });

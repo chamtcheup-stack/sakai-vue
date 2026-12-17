@@ -1,14 +1,17 @@
 <script setup>
 import Champ from '@/components/Champ.vue';
 import { libelleRole } from '@/navigation';
-import { date } from '@/service/format';
+import { date, montant } from '@/service/format';
 import { useFormulaire } from '@/service/formulaire';
 import { http } from '@/service/http';
-import { session } from '@/service/session';
+import { estClient, session } from '@/service/session';
 import { useToast } from 'primevue/usetoast';
 import { computed, reactive, watch } from 'vue';
 
-/** Fenêtre « Mon compte », ouverte depuis le menu du compte : la fiche de l'utilisateur et le changement de mot de passe. */
+/**
+ * Fenêtre « Mon compte », ouverte depuis le menu du compte : la fiche de l'utilisateur et le changement de mot de passe.
+ * Un client voit sa fiche de client (ClientDTO) en lecture : c'est son agence qui la corrige.
+ */
 const visible = defineModel('visible', { type: Boolean, default: false });
 
 const toast = useToast();
@@ -20,6 +23,20 @@ const infos = computed(() => {
     const profil = session.profil;
     if (!profil) {
         return [];
+    }
+    if (estClient.value) {
+        const client = profil.client ?? {};
+        return [
+            ['Nom', profil.nomAffiche],
+            ['Adresse e-mail', profil.email],
+            ['Téléphone', client.telephone],
+            ['Adresse', [client.adresse, client.ville].filter(Boolean).join(', ')],
+            ['Agence', client.nomAgence],
+            ['Conseiller', client.nomConseiller],
+            ['Client depuis le', date(client.dateInscription)],
+            ['Revenus mensuels déclarés', montant(client.revenuMensuel)],
+            ['Charges mensuelles déclarées', montant(client.chargesMensuelles)]
+        ];
     }
     const personnel = profil.personnel ?? {};
     return [
@@ -65,6 +82,7 @@ async function changer() {
                     <dd>{{ valeur || '—' }}</dd>
                 </template>
             </dl>
+            <p v-if="estClient" class="text-muted-color">La banque s’en sert pour étudier vos demandes de prêt. Pour corriger ces informations, adressez-vous à votre agence.</p>
 
             <form id="formulaire-mot-de-passe" class="flex flex-col gap-5 border-t border-surface pt-5" novalidate @submit.prevent="changer">
                 <h2 class="titre-section">Changer mon mot de passe</h2>

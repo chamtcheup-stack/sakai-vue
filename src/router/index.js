@@ -1,6 +1,6 @@
 import AppLayout from '@/layout/AppLayout.vue';
 import { pageDAccueil, PAGES } from '@/navigation';
-import { estConnecte, peut } from '@/service/session';
+import { estClient, estConnecte, peut } from '@/service/session';
 import { createRouter, createWebHistory } from 'vue-router';
 
 const VUES = {
@@ -12,16 +12,23 @@ const VUES = {
     guichet: () => import('@/views/Guichet.vue'),
     fraude: () => import('@/views/ConsoleFraude.vue'),
     documents: () => import('@/views/Documents.vue'),
+    assistant: () => import('@/views/Assistant.vue'),
     demandes: () => import('@/views/DemandesPret.vue'),
     prets: () => import('@/views/Prets.vue'),
-    recouvrement: () => import('@/views/Recouvrement.vue')
+    recouvrement: () => import('@/views/Recouvrement.vue'),
+    espace: () => import('@/views/MonEspace.vue'),
+    mesComptes: () => import('@/views/MesComptes.vue'),
+    virement: () => import('@/views/Virement.vue'),
+    mesDocuments: () => import('@/views/MesDocuments.vue'),
+    mesDemandes: () => import('@/views/MesDemandes.vue'),
+    mesPrets: () => import('@/views/MesPrets.vue')
 };
 
 const pages = PAGES.map((page) => ({
     path: page.chemin,
     name: page.nom,
     component: VUES[page.nom],
-    meta: { titre: page.titre, droits: page.droits, page }
+    meta: { titre: page.titre, droits: page.droits, page, client: page.client === true }
 }));
 
 const router = createRouter({
@@ -53,10 +60,14 @@ export function garde(destination) {
         return { name: 'connexion', query: destination.fullPath === '/' ? {} : { retour: destination.fullPath } };
     }
     if (destination.name === 'accueil') {
-        return { name: pageDAccueil(peut).nom };
+        return { name: pageDAccueil(peut, estClient.value).nom };
     }
-    // Page non permise (adresse saisie à la main) : retour à la page d'accueil de l'utilisateur
-    return peut(...(destination.meta.droits ?? [])) ? undefined : { name: 'accueil' };
+    // Page de l'autre espace (adresse saisie à la main) : retour à la page d'accueil de l'utilisateur
+    if (estClient.value !== (destination.meta.client === true)) {
+        return { name: 'accueil' };
+    }
+    // Une page du client s'ouvre au client ; une page du personnel, selon ses permissions
+    return estClient.value || peut(...(destination.meta.droits ?? [])) ? undefined : { name: 'accueil' };
 }
 
 router.beforeEach(garde);

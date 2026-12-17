@@ -1,9 +1,10 @@
 <script setup>
 import Champ from '@/components/Champ.vue';
 import LogoSce from '@/components/LogoSce.vue';
+import { pagePourChemin } from '@/navigation';
 import { useFormulaire } from '@/service/formulaire';
-import { connecter, ESPACE_PERSONNEL, raisonDeFin } from '@/service/session';
-import { reactive } from 'vue';
+import { connecter, dernierEspace, ESPACE_CLIENT, ESPACE_PERSONNEL, raisonDeFin } from '@/service/session';
+import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 const route = useRoute();
@@ -13,13 +14,45 @@ const { occupe, erreurs, message, statut, envoyer, vider, suivre } = useFormulai
 const saisie = reactive({ email: '', motDePasse: '' });
 suivre(saisie, { email: 'email', motDePasse: 'motDePasse' });
 
-// Le site ne s'ouvre pour l'instant qu'au personnel de la banque (choix validé le 2026-11-28)
+// Deux espaces : les clients de la banque et son personnel (conception du 2026-12-10)
+const ESPACES = [
+    { valeur: ESPACE_CLIENT, libelle: 'Client' },
+    { valeur: ESPACE_PERSONNEL, libelle: 'Personnel de la banque' }
+];
+
+const TEXTES = {
+    [ESPACE_CLIENT]: {
+        bandeau: 'Vos comptes, vos virements et vos prêts, au même endroit.',
+        sousTitre: 'Espace client : identifiez-vous avec l’adresse e-mail donnée à votre agence.',
+        oubli: 'adressez-vous à votre agence.'
+    },
+    [ESPACE_PERSONNEL]: {
+        bandeau: 'Supervision et chiffres de la banque, pour le personnel de la SCE.',
+        sousTitre: 'Espace du personnel : identifiez-vous avec votre adresse e-mail professionnelle.',
+        oubli: 'adressez-vous à l’administrateur.'
+    }
+};
 
 // Après la connexion, retour à la page demandée : seulement une adresse de ce site
 function destination() {
     const retour = route.query.retour;
     return typeof retour === 'string' && /^\/(?![/\\])/.test(retour) ? retour : '/';
 }
+
+// L'espace proposé : celui de la page demandée (après un F5, par exemple), sinon le dernier utilisé dans cet onglet
+function espaceDeDepart() {
+    const page = pagePourChemin(destination());
+    if (page) {
+        return page.client ? ESPACE_CLIENT : ESPACE_PERSONNEL;
+    }
+    return dernierEspace.value;
+}
+
+const espace = ref(espaceDeDepart());
+const textes = computed(() => TEXTES[espace.value]);
+
+// Changer d'espace efface les messages et garde ce qui est saisi
+watch(espace, () => vider());
 
 async function valider() {
     vider();
@@ -33,13 +66,13 @@ async function valider() {
         return;
     }
     const reussi = await envoyer(async () => {
-        await connecter(ESPACE_PERSONNEL, saisie.email.trim(), saisie.motDePasse);
+        await connecter(espace.value, saisie.email.trim(), saisie.motDePasse);
         await router.replace(destination());
     });
     if (!reussi) {
         saisie.motDePasse = '';
         if (statut.value === 401) {
-            message.value = 'Adresse e-mail ou mot de passe incorrect.';
+            message.value = 'Adresse e-mail ou mot de passe incorrect. Vérifiez aussi l’espace choisi : client ou personnel de la banque.';
         }
     }
 }
@@ -48,16 +81,17 @@ async function valider() {
 <template>
     <main class="connexion">
         <section class="connexion-bandeau" aria-hidden="true">
-            <LogoSce inverse class="connexion-logo" />
-            <p class="connexion-devise">Supervision et chiffres de la banque, pour le personnel de la SCE.</p>
+            <LogoSce variante="complet-blanc" class="connexion-logo" />
+            <p class="connexion-devise">{{ textes.bandeau }}</p>
         </section>
 
         <section class="connexion-formulaire">
             <form class="w-full max-w-md flex flex-col gap-6" novalidate @submit.prevent="valider">
-                <LogoSce class="connexion-logo-mobile" />
-                <div class="flex flex-col gap-1">
+                <LogoSce variante="complet" class="connexion-logo-mobile" />
+                <div class="flex flex-col gap-3">
                     <h1>Connexion</h1>
-                    <p class="text-muted-color">Espace du personnel : identifiez-vous avec votre adresse e-mail professionnelle.</p>
+                    <SelectButton v-model="espace" :options="ESPACES" option-label="libelle" option-value="valeur" :allow-empty="false" aria-label="Espace" fluid />
+                    <p class="text-muted-color">{{ textes.sousTitre }}</p>
                 </div>
 
                 <Message v-if="raisonDeFin && !message" severity="info" icon="pi pi-info-circle">{{ raisonDeFin }}</Message>
@@ -73,7 +107,7 @@ async function valider() {
 
                 <Button type="submit" label="Se connecter" icon="pi pi-sign-in" :loading="occupe" fluid />
 
-                <p class="text-muted-color text-sm">Après 5 essais incorrects, la connexion est bloquée 15 minutes. Mot de passe oublié : adressez-vous à l’administrateur.</p>
+                <p class="text-muted-color text-sm">Après 5 essais incorrects, la connexion est bloquée 15 minutes. Mot de passe oublié : {{ textes.oubli }}</p>
             </form>
         </section>
     </main>
@@ -97,8 +131,9 @@ async function valider() {
     padding: clamp(2rem, 6vw, 5rem);
 }
 
-.connexion-logo {
-    height: 5rem;
+.connexion-bandeau .connexion-logo {
+    width: min(100%, 22rem);
+    height: auto;
     align-self: flex-start;
 }
 
@@ -118,7 +153,7 @@ async function valider() {
     font-size: 2rem;
 }
 
-.connexion-logo-mobile {
+.connexion-formulaire .connexion-logo-mobile {
     display: none;
 }
 
@@ -136,9 +171,10 @@ async function valider() {
         place-items: start center;
     }
 
-    .connexion-logo-mobile {
+    .connexion-formulaire .connexion-logo-mobile {
         display: block;
-        height: 3rem;
+        width: min(100%, 13rem);
+        height: auto;
         align-self: flex-start;
     }
 }
