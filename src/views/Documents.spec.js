@@ -87,6 +87,13 @@ async function cliquer(texte) {
     await flushPromises();
 }
 
+async function choisirDate(id, valeur) {
+    page.findAllComponents({ name: 'DatePicker' })
+        .find((c) => c.props('inputId') === id)
+        .vm.$emit('update:modelValue', valeur);
+    await flushPromises();
+}
+
 async function choisirStatut(valeur) {
     page.findAllComponents({ name: 'Select' })
         .find((s) => s.props('labelId') === 'statut-documents')
@@ -137,6 +144,12 @@ describe('page Documents : la liste', () => {
         expect(numerosAffiches()).toEqual(['41', '37']);
     });
 
+    it('marque « Expirée » une pièce dont la date d’expiration est passée', async () => {
+        await ouvrir(SECRETARIAT, { 'GET /documents': { donnees: [document_(50, 'EN_ATTENTE', 90, { dateExpiration: '2020-12-31' }), document_(51, 'EN_ATTENTE', 90, { dateExpiration: '2099-01-01' })] } });
+        expect(ligne(50).text()).toContain('Expirée');
+        expect(ligne(51).text()).not.toContain('Expirée');
+    });
+
     it('filtre par statut dans le navigateur', async () => {
         await ouvrir(SECRETARIAT);
         await choisirStatut('TOUS');
@@ -174,6 +187,21 @@ describe('page Documents : la liste', () => {
         expect(bouton('Déposer des documents')).toBeUndefined();
         expect(bouton('Essayer une lecture')).toBeUndefined();
         expect(page.text()).toContain('Documents peu fiables');
+    });
+
+    it('la liste se relit toutes les 5 s tant qu’un document est en lecture', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+        let tours = 0;
+        await ouvrir(SECRETARIAT, { 'GET /documents': () => ({ donnees: tours++ === 0 ? [document_(46, 'EN_LECTURE', null), ...LISTE] : LISTE }) });
+        expect(page.text()).toContain('1 document en cours de lecture');
+        await vi.advanceTimersByTimeAsync(5000);
+        await flushPromises();
+        expect(appelsA('GET /documents')).toHaveLength(2);
+        expect(page.text()).not.toContain('en cours de lecture');
+        await vi.advanceTimersByTimeAsync(15000);
+        await flushPromises();
+        expect(appelsA('GET /documents')).toHaveLength(2);
+        vi.useRealTimers();
     });
 
     it('une erreur de chargement s’affiche avec Réessayer', async () => {
@@ -300,13 +328,67 @@ describe('page Documents : la fiche', () => {
         await cliquer('Valider');
         expect(ecran.text()).toContain('La décision est définitive');
         expect(appelsA('POST /documents/42/valider')).toHaveLength(0);
+        // Une carte d'identité se valide avec sa date d'expiration (2026-12-18)
+        await choisirDate('expiration-validation', new Date(2031, 4, 12));
         await cliquer('Confirmer la validation');
 
         expect(appelsA('POST /documents/42/valider')).toHaveLength(1);
+        expect(appelsA('POST /documents/42/valider')[0].corps).toEqual({ dateExpiration: '2031-05-12' });
         expect(page.text()).toContain('Validé le 04/12/2026');
         expect(page.text()).toContain('par le compte n° 3');
         expect(bouton('Valider')).toBeUndefined();
         expect(appelsA('GET /documents')).toHaveLength(1);
+    });
+
+    it('pièce d’identité : la date d’expiration est demandée, et un refus du serveur va sous le champ', async () => {
+        const refus = 'Cette pièce a expiré le 31/12/2020 : rejetez-la avec le motif « document expiré ».';
+        await ouvrir(SECRETARIAT, { ...FICHE, 'POST /documents/42/valider': { statut: 400, donnees: { erreur: 'Données invalides', champs: { dateExpiration: refus } } } }, '/documents?document=42');
+        await cliquer('Valider');
+        await cliquer('Confirmer la validation');
+        expect(appelsA('POST /documents/42/valider')).toHaveLength(0);
+        expect(ecran.find('#expiration-validation-erreur').text()).toBe('La date d’expiration d’une pièce d’identité est obligatoire.');
+
+        await choisirDate('expiration-validation', new Date(2020, 11, 31));
+        await cliquer('Confirmer la validation');
+        expect(appelsA('POST /documents/42/valider')[0].corps).toEqual({ dateExpiration: '2020-12-31' });
+        expect(ecran.find('#expiration-validation-erreur').text()).toBe(refus);
+    });
+
+    it('la date d’expiration lue préremplit la validation', async () => {
+        const lue = { ...COMPLET_42, idDocument: 47, dateExpiration: '2031-05-12', champsConnus: { ...COMPLET_42.champsConnus, date_expiration: '12/05/2031' } };
+        await ouvrir(SECRETARIAT, { 'GET /documents/47': { donnees: lue }, 'GET /documents/47/fichier': IMAGE, 'POST /documents/47/valider': { donnees: { ...lue, statutVerification: 'VALIDE' } } }, '/documents?document=47');
+        await cliquer('Valider');
+        await cliquer('Confirmer la validation');
+        expect(appelsA('POST /documents/47/valider')[0].corps).toEqual({ dateExpiration: '2031-05-12' });
+        expect(page.text()).toContain('Document validé.');
+    });
+
+    it('bulletin : le revenu mensuel lu face à celui de la fiche ; une autre pièce se valide sans date', async () => {
+        const bulletin = document_(48, 'EN_ATTENTE', 90, { typeDocument: 'Bulletin de salaire', champsConnus: { nom: 'MBALLA', salaire_net: '245 000 FCFA' } });
+        await ouvrir(
+            SECRETARIAT,
+            {
+                'GET /documents/48': { donnees: bulletin },
+                'GET /documents/48/fichier': IMAGE,
+                'GET /clients/5': { donnees: { ...JEANNE, revenuMensuel: 250000 } },
+                'POST /documents/48/valider': { donnees: { ...bulletin, statutVerification: 'VALIDE' } }
+            },
+            '/documents?document=48'
+        );
+        const revenu = ligneControle('Revenu mensuel');
+        expect(revenu.text()).toContain('245 000 FCFA');
+        expect(revenu.text()).toContain('Concorde');
+        await cliquer('Valider');
+        await cliquer('Confirmer la validation');
+        expect(appelsA('POST /documents/48/valider')[0].corps).toEqual({});
+    });
+
+    it('fiche : « Expire le … », et « Expirée » une fois la date passée', async () => {
+        const expiree = { ...VALIDE_42, idDocument: 49, dateExpiration: '2020-12-31' };
+        await ouvrir(SECRETARIAT, { 'GET /documents/49': { donnees: expiree }, 'GET /documents/49/fichier': IMAGE }, '/documents?document=49');
+        const texte = page.find('#fiche-document').text();
+        expect(texte).toContain('31/12/2020');
+        expect(texte).toContain('Expirée');
     });
 
     it('rejette avec un motif obligatoire', async () => {
@@ -338,6 +420,7 @@ describe('page Documents : la fiche', () => {
             '/documents?document=42'
         );
         await cliquer('Valider');
+        await choisirDate('expiration-validation', new Date(2031, 4, 12));
         await cliquer('Confirmer la validation');
 
         expect(page.text()).toContain('Le document n°42 est déjà VALIDE : la décision ne change plus.');
@@ -345,6 +428,21 @@ describe('page Documents : la fiche', () => {
         expect(appelsA('GET /documents')).toHaveLength(2);
         expect(page.text()).toContain('Validé le 04/12/2026');
         expect(bouton('Valider')).toBeUndefined();
+    });
+
+    it('en lecture : ni Valider ni Rejeter, « Lecture en cours », puis la fiche se relit', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+        let lectures = 0;
+        const enLecture = { ...COMPLET_42, statutVerification: 'EN_LECTURE', scoreConfiance: null, champsConnus: {}, champsInconnus: {}, texte: null };
+        await ouvrir(SECRETARIAT, { ...FICHE, 'GET /documents/42': () => ({ donnees: lectures++ === 0 ? enLecture : COMPLET_42 }) }, '/documents?document=42');
+        expect(page.find('#fiche-document').text()).toContain('Lecture en cours');
+        expect(bouton('Valider')).toBeUndefined();
+        expect(bouton('Rejeter')).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(5000);
+        await flushPromises();
+        expect(bouton('Valider')).toBeTruthy();
+        expect(page.find('#fiche-document').text()).not.toContain('Lecture en cours');
+        vi.useRealTimers();
     });
 
     it('Engagements : ni Valider ni Rejeter', async () => {
@@ -440,6 +538,21 @@ describe('page Documents : dépôt et essai de lecture', () => {
         document.body.innerHTML = '';
     });
 
+    it('pendant l’envoi, le bouton dit « Envoi en cours… » : la lecture vient après, en arrière-plan', async () => {
+        let repondre;
+        await ouvrir(SECRETARIAT, { 'POST /documents/upload': () => new Promise((fin) => (repondre = () => fin({ statut: 201, donnees: ENREGISTRE_43 }))) });
+        await cliquer('Déposer des documents');
+        await choisirClientDepot(JEANNE_CHOISIE);
+        await choisirFichiers('fichiers-depot', [fichier('cni.png')]);
+        await envoyer('#formulaire-depot');
+
+        const envoi = ecran.findAll('button').find((b) => b.attributes('form') === 'formulaire-depot');
+        expect(envoi.text()).toBe('Envoi en cours…');
+        repondre();
+        await flushPromises();
+        expect(envoi.text()).toBe('Envoyer');
+    });
+
     it('dépose un fichier : paramètres remplis seulement, résultat de la lecture, liste rechargée', async () => {
         await ouvrir(SECRETARIAT, { 'POST /documents/upload': { statut: 201, donnees: ENREGISTRE_43 } });
         await cliquer('Déposer des documents');
@@ -492,6 +605,52 @@ describe('page Documents : dépôt et essai de lecture', () => {
         expect(ligneLot('b.pdf').text()).toContain('Illisible');
         expect(ligneLot('c.png').text()).toContain('Le prêt indiqué n’appartient pas à ce client.');
         expect(ligneLot('c.png').find('a').exists()).toBe(false);
+    });
+
+    it('dépôt : « Lecture en cours », puis le résultat de la lecture, sans recharger', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+        let relectures = 0;
+        const lu = { ...document_(43, 'INCOMPLET', 91, { nomFichier: 'cni.png' }), champsConnus: { nom: 'MBALLA' }, champsRequis: ['nom', 'date_naissance'], champsManquants: ['date_naissance'] };
+        await ouvrir(SECRETARIAT, {
+            'POST /documents/upload': { statut: 201, donnees: { ...ENREGISTRE_43, statutVerification: 'EN_LECTURE', scoreConfiance: null, champsConnus: {}, erreurs: [] } },
+            'GET /documents/43': () => ({ donnees: relectures++ === 0 ? { ...lu, statutVerification: 'EN_LECTURE', scoreConfiance: null, champsConnus: {}, champsManquants: [] } : lu })
+        });
+        await cliquer('Déposer des documents');
+        await choisirClientDepot(JEANNE_CHOISIE);
+        await cocher('requis-depot', ['nom', 'date_naissance']);
+        await choisirFichiers('fichiers-depot', [fichier('cni.png')]);
+        await envoyer('#formulaire-depot');
+        expect(ecran.find('#resultat-depot').text()).toContain('Lecture en cours');
+
+        await vi.advanceTimersByTimeAsync(4000);
+        await flushPromises();
+        const resultat = ecran.find('#resultat-depot').text();
+        expect(resultat).toContain('Incomplet');
+        expect(resultat).toContain('91 / 100');
+        expect(resultat).toContain('Champs demandés et absents : Date de naissance.');
+        vi.useRealTimers();
+    });
+
+    it('lot : chaque fichier passe de « Lecture en cours » à son résultat', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+        const lot = { ...LOT, resultats: LOT.resultats.map((r) => (r.idDocument === 44 ? { ...r, statutVerification: 'EN_LECTURE', scoreConfiance: null } : r)) };
+        await ouvrir(SECRETARIAT, {
+            'POST /documents/lot': { statut: 201, donnees: lot },
+            'GET /documents/44': { donnees: document_(44, 'EN_ATTENTE', 88, { nomFichier: 'a.png' }) }
+        });
+        await cliquer('Déposer des documents');
+        await choisirClientDepot(JEANNE_CHOISIE);
+        await choisirFichiers('fichiers-depot', [fichier('a.png'), fichier('b.pdf'), fichier('c.png')]);
+        await envoyer('#formulaire-depot');
+        expect(ecran.find('#resultat-lot').text()).toContain('Lecture en cours');
+
+        await vi.advanceTimersByTimeAsync(2000);
+        await flushPromises();
+        const resultat = ecran.find('#resultat-lot').text();
+        expect(resultat).not.toContain('Lecture en cours');
+        expect(resultat).toContain('Confiance : 88');
+        expect(appelsA('GET /documents/45')).toHaveLength(0);
+        vi.useRealTimers();
     });
 
     it('lot entièrement refusé : chaque erreur, aucun lien', async () => {

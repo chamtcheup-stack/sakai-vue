@@ -134,6 +134,8 @@ export const etatPromesse = (code) => lire(ETATS_PROMESSE, code);
 
 // Documents (DocumentService) : un document sans statut enregistré est en attente
 const STATUTS_DOCUMENT = {
+    // La lecture se fait en arrière-plan depuis le 2026-12-18 : pas encore de décision possible
+    EN_LECTURE: { libelle: 'Lecture en cours', niveau: 'info' },
     EN_ATTENTE: { libelle: 'En attente', niveau: 'attention' },
     INCOMPLET: { libelle: 'Incomplet', niveau: 'serieux' },
     ECHEC_LECTURE: { libelle: 'Illisible', niveau: 'critique' },
@@ -153,11 +155,21 @@ const ETATS_CONTROLE = {
 };
 export const etatControle = (code) => lire(ETATS_CONTROLE, code);
 
+// Pièces exigées par le produit d'une demande (PiecesExigeesService, 2026-12-18)
+const ETATS_PIECE = {
+    VALIDEE: { libelle: 'Validée', niveau: 'bon' },
+    EN_VERIFICATION: { libelle: 'En vérification', niveau: 'attention' },
+    EXPIREE: { libelle: 'Expirée', niveau: 'critique' },
+    REJETEE: { libelle: 'Rejetée', niveau: 'critique' },
+    MANQUANTE: { libelle: 'Manquante', niveau: 'serieux' }
+};
+export const etatPiece = (code) => lire(ETATS_PIECE, code);
+
 // Champs lus sur un document (ExtracteurChamps) ; un champ imprévu garde son libellé nettoyé
-const CHAMPS_LUS = { nom: 'Nom', prenom: 'Prénom', montant: 'Montant', date: 'Date', date_naissance: 'Date de naissance', typeDocument: 'Type de document' };
+const CHAMPS_LUS = { nom: 'Nom', prenom: 'Prénom', montant: 'Montant', date: 'Date', date_naissance: 'Date de naissance', date_expiration: 'Date d’expiration', salaire_net: 'Salaire net', typeDocument: 'Type de document' };
 export const libelleChamp = (cle) => CHAMPS_LUS[cle] ?? cle;
 /** Les champs qu'un dépôt peut exiger (paramètre « requis »). */
-export const CHAMPS_A_TROUVER = ['nom', 'prenom', 'montant', 'date', 'date_naissance'].map((valeur) => ({ valeur, libelle: CHAMPS_LUS[valeur] }));
+export const CHAMPS_A_TROUVER = ['nom', 'prenom', 'montant', 'date', 'date_naissance', 'date_expiration', 'salaire_net'].map((valeur) => ({ valeur, libelle: CHAMPS_LUS[valeur] }));
 
 // Fraude (ReglesFraude, AlerteFraude, DecisionHybride)
 const NIVEAUX_RISQUE = {

@@ -7,7 +7,7 @@ import { ErreurApi } from '@/service/erreurs';
 import { date, duree, fourchette, montant, pourcentage, taux } from '@/service/format';
 import { useFormulaire } from '@/service/formulaire';
 import { http } from '@/service/http';
-import { statutDemande } from '@/service/libelles';
+import { etatPiece, statutDemande } from '@/service/libelles';
 import { peut } from '@/service/session';
 import { computed, reactive, ref, watch } from 'vue';
 
@@ -320,6 +320,15 @@ async function apresAnnulation() {
                         </div>
                     </dl>
                     <p class="text-sm text-muted-color m-0">Calcul du serveur : charges du client, mensualités de ses prêts en cours et mensualité estimée, divisées par son revenu.</p>
+                    <div v-if="eligibilite.pieces?.length" id="pieces-exigees" class="flex flex-col gap-2">
+                        <h4 class="titre-pieces">Pièces exigées</h4>
+                        <ul class="flex flex-col gap-2 m-0 p-0 list-none">
+                            <li v-for="piece in eligibilite.pieces" :key="piece.typePiece" class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="break-words">{{ piece.typePiece }}</span>
+                                <Statut v-bind="etatPiece(piece.etat)" />
+                            </li>
+                        </ul>
+                    </div>
                     <Message v-if="!eligibilite.eligible" severity="warn" icon="pi pi-exclamation-triangle">{{ eligibilite.motif }}</Message>
                 </template>
             </div>
@@ -426,5 +435,12 @@ async function apresAnnulation() {
     padding: 1rem;
     border-radius: var(--content-border-radius);
     background: var(--surface-ground);
+}
+
+/* Intertitre de la carte, comme « Champs reconnus » (ChampsLus) : la règle h4 de Sakai l'emporte sur Tailwind */
+.titre-pieces {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 0;
 }
 </style>

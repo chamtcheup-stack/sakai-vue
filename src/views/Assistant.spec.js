@@ -11,8 +11,9 @@ import { h } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import Assistant from './Assistant.vue';
 
-const SECRETARIAT = profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'CONSULTER_DOCUMENTS', 'VERIFIER_DOCUMENTS']);
-const ADMIN = profil('ROLE_ADMIN', ['CONSULTER_MIGRATION', 'CONSULTER_DOCUMENTS', 'GERER_ASSISTANT']);
+const SECRETARIAT = profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'CONSULTER_DOCUMENTS', 'VERIFIER_DOCUMENTS', 'INTERROGER_ASSISTANT']);
+const FINANCES = profil('ROLE_FINANCES', ['CONSULTER_CLIENTS', 'FAIRE_OPERATIONS', 'INTERROGER_ASSISTANT']);
+const ADMIN = profil('ROLE_ADMIN', ['CONSULTER_MIGRATION', 'CONSULTER_DOCUMENTS', 'GERER_ASSISTANT', 'INTERROGER_ASSISTANT']);
 
 const REPONSE = {
     reponse: 'Le client fournit sa carte d’identité.\nPuis ses trois derniers bulletins de salaire <b>récents</b>.',
@@ -363,6 +364,45 @@ describe('assistant', () => {
             await cliquer('Supprimer Procédure prêt');
             await cliquer('Confirmer la suppression');
             expect(dialogue('Supprimer le texte').find('.p-message').text()).toContain('Base indisponible');
+        });
+    });
+
+    describe('ouvert à tout le personnel, avec les questions restées sans réponse (2026-12-18)', () => {
+        it('les Finances posent leurs questions, sans l’onglet des textes', async () => {
+            await ouvrir(FINANCES, { 'POST /rag/question': { donnees: REPONSE } });
+            expect(onglets()).toEqual(['Poser une question']);
+            await poser('Comment annuler une opération ?');
+            expect(appelsA('POST /rag/question')).toHaveLength(1);
+            expect(appelsA('GET /rag/questions-sans-reponse')).toHaveLength(0);
+        });
+
+        it('l’administrateur lit les questions restées sans réponse et en retire une', async () => {
+            let questions = [
+                { idQuestion: 4, question: 'Quelle est la pénalité de retard ?', dateQuestion: '2026-12-18T09:30:00', role: 'ROLE_FINANCES' },
+                { idQuestion: 3, question: 'Quels sont les horaires des agences ?', dateQuestion: '2026-12-17T16:05:00', role: null }
+            ];
+            await ouvrir(ADMIN, {
+                'GET /rag/questions-sans-reponse': () => ({ donnees: questions }),
+                'DELETE /rag/questions-sans-reponse/4': () => {
+                    questions = questions.filter((q) => q.idQuestion !== 4);
+                    return { statut: 204 };
+                }
+            });
+            await ongletTextes();
+            const section = () => ecran.find('#questions-sans-reponse').text();
+            for (const attendu of ['Questions restées sans réponse', 'Quelle est la pénalité de retard ?', 'Finances et comptabilité', '18/12/2026', 'Quels sont les horaires des agences ?']) {
+                expect(section()).toContain(attendu);
+            }
+            await cliquer('Retirer la question n° 4');
+            expect(appelsA('DELETE /rag/questions-sans-reponse/4')).toHaveLength(1);
+            expect(section()).not.toContain('Quelle est la pénalité de retard ?');
+            expect(section()).toContain('Quels sont les horaires des agences ?');
+        });
+
+        it('aucune question en attente : le dit', async () => {
+            await ouvrir(ADMIN, { 'GET /rag/questions-sans-reponse': { donnees: [] } });
+            await ongletTextes();
+            expect(ecran.find('#questions-sans-reponse').text()).toContain('Aucune question restée sans réponse.');
         });
     });
 });

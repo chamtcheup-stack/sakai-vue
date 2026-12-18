@@ -1,25 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
-    CANAUX_RELANCE,
+    actionJournalModele,
+    algorithmeModele,
     canalRelance,
+    CANAUX_RELANCE,
     CHAMPS_A_TROUVER,
     etatControle,
+    etatPiece,
     etatPromesse,
     libelleChamp,
-    RESULTATS_RELANCE,
     resultatRelance,
+    RESULTATS_RELANCE,
     statutDemande,
-    statutEcheance,
     statutDocument,
+    statutEcheance,
+    statutModele,
     statutPret,
     STATUTS_DEMANDE_PROPOSES,
     STATUTS_DOCUMENT_PROPOSES,
+    STATUTS_MODELE_PROPOSES,
     STATUTS_PRET_PROPOSES,
     TYPES_GARANTIE,
-    actionJournalModele,
-    algorithmeModele,
-    statutModele,
-    STATUTS_MODELE_PROPOSES,
     TYPES_MODELE_PROPOSES
 } from './libelles';
 
@@ -81,6 +82,7 @@ describe('libellés du crédit', () => {
 
 describe('libellés des documents', () => {
     it('écrit les statuts des documents en clair', () => {
+        expect(statutDocument('EN_LECTURE')).toEqual({ libelle: 'Lecture en cours', niveau: 'info' });
         expect(statutDocument('EN_ATTENTE')).toEqual({ libelle: 'En attente', niveau: 'attention' });
         expect(statutDocument('INCOMPLET')).toEqual({ libelle: 'Incomplet', niveau: 'serieux' });
         expect(statutDocument('ECHEC_LECTURE')).toEqual({ libelle: 'Illisible', niveau: 'critique' });
@@ -88,7 +90,7 @@ describe('libellés des documents', () => {
         expect(statutDocument('REJETE')).toEqual({ libelle: 'Rejeté', niveau: 'neutre' });
         expect(statutDocument('ARCHIVE')).toEqual({ libelle: 'ARCHIVE', niveau: 'neutre' });
         expect(statutDocument(null)).toEqual({ libelle: 'En attente', niveau: 'attention' });
-        expect(STATUTS_DOCUMENT_PROPOSES.map((s) => s.valeur)).toEqual(['A_VERIFIER', 'EN_ATTENTE', 'INCOMPLET', 'ECHEC_LECTURE', 'VALIDE', 'REJETE', 'TOUS']);
+        expect(STATUTS_DOCUMENT_PROPOSES.map((s) => s.valeur)).toEqual(['A_VERIFIER', 'EN_LECTURE', 'EN_ATTENTE', 'INCOMPLET', 'ECHEC_LECTURE', 'VALIDE', 'REJETE', 'TOUS']);
         expect(STATUTS_DOCUMENT_PROPOSES[0]).toEqual({ valeur: 'A_VERIFIER', libelle: 'À vérifier' });
         expect(STATUTS_DOCUMENT_PROPOSES.at(-1)).toEqual({ valeur: 'TOUS', libelle: 'Tous' });
     });
@@ -104,7 +106,9 @@ describe('libellés des documents', () => {
             { valeur: 'prenom', libelle: 'Prénom' },
             { valeur: 'montant', libelle: 'Montant' },
             { valeur: 'date', libelle: 'Date' },
-            { valeur: 'date_naissance', libelle: 'Date de naissance' }
+            { valeur: 'date_naissance', libelle: 'Date de naissance' },
+            { valeur: 'date_expiration', libelle: 'Date d’expiration' },
+            { valeur: 'salaire_net', libelle: 'Salaire net' }
         ]);
     });
 });
@@ -139,5 +143,15 @@ describe('libellés des modèles de fraude', () => {
         expect(algorithmeModele('RandomForestClassifier')).toBe('RandomForestClassifier');
         expect(algorithmeModele(null)).toBe('—');
         expect(['ENTRAINEMENT', 'ACTIVATION', 'REMPLACEMENT', 'RETRAIT', 'REJET', 'AUTRE'].map(actionJournalModele)).toEqual(['Entraînement', 'Activation', 'Remplacement', 'Retrait', 'Rejet', 'AUTRE']);
+    });
+});
+
+describe('pièces exigées (2026-12-18)', () => {
+    it('écrit l’état d’une pièce en clair', () => {
+        expect(etatPiece('VALIDEE')).toEqual({ libelle: 'Validée', niveau: 'bon' });
+        expect(etatPiece('EN_VERIFICATION')).toEqual({ libelle: 'En vérification', niveau: 'attention' });
+        expect(etatPiece('EXPIREE')).toEqual({ libelle: 'Expirée', niveau: 'critique' });
+        expect(etatPiece('REJETEE')).toEqual({ libelle: 'Rejetée', niveau: 'critique' });
+        expect(etatPiece('MANQUANTE')).toEqual({ libelle: 'Manquante', niveau: 'serieux' });
     });
 });

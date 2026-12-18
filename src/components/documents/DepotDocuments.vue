@@ -3,17 +3,18 @@ import Champ from '@/components/Champ.vue';
 import ChoixClient from '@/components/ChoixClient.vue';
 import ChampsLus from '@/components/documents/ChampsLus.vue';
 import Statut from '@/components/Statut.vue';
-import { confiance, DELAI_LECTURE, EXTENSIONS_ACCEPTEES, verifierFichiers } from '@/service/documents';
+import { attendreLectures, confiance, DELAI_LECTURE, enLecture, erreursDe, EXTENSIONS_ACCEPTEES, verifierFichiers } from '@/service/documents';
 import { useFormulaire } from '@/service/formulaire';
 import { http } from '@/service/http';
 import { CHAMPS_A_TROUVER, statutDocument } from '@/service/libelles';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 
 /**
  * Dépôt des pièces d'un client : un fichier (POST /api/documents/upload, champ « file ») ou un lot de 20 au plus
  * (POST /api/documents/lot, champ « fichiers »). Le prêt, le type et les champs à trouver ne partent que s'ils sont
- * remplis. Le serveur lit chaque fichier tout de suite : l'attente peut durer, d'où le délai de 5 minutes. Le résultat
- * reste dans la fenêtre : le sort de chaque fichier, et pour un fichier seul ce que la lecture en a tiré.
+ * remplis. Le serveur range chaque fichier puis le lit en arrière-plan (2026-12-18) : la réponse dit « Lecture en
+ * cours », et la fenêtre relit ces documents jusqu'à leur résultat, qu'elle montre : le sort de chaque fichier, et pour
+ * un fichier seul ce que la lecture en a tiré. Le délai de 5 minutes reste pour l'envoi d'un gros lot.
  */
 const visible = defineModel('visible', { type: Boolean, default: false });
 const props = defineProps({
@@ -26,6 +27,8 @@ const saisie = reactive({ client: null, idPret: null, typeDocument: '', requis: 
 const champFichiers = ref(null);
 const document = ref(null); // résultat d'un fichier seul (DocumentEnregistre)
 const lot = ref(null); // résultat d'un lot (ResultatLot)
+let actif = true;
+onBeforeUnmount(() => (actif = false));
 
 const { occupe, erreurs, message, envoyer, vider, suivre } = useFormulaire();
 suivre(saisie, { client: 'idClient', idPret: 'idPret', typeDocument: 'typeDocument', fichiers: 'fichiers' });
@@ -97,7 +100,29 @@ async function deposer() {
         lot.value = seul ? null : reponse;
         oublierFichiers();
         emit('depose');
+        await suivreLectures();
     }
+}
+
+// Les documents encore « Lecture en cours » sont relus jusqu'à leur résultat, puis la liste de la page se relit
+async function suivreLectures() {
+    const ids = document.value ? [document.value].filter(enLecture).map((d) => d.idDocument) : (lot.value?.resultats ?? []).filter((r) => r.idDocument && enLecture(r)).map((r) => r.idDocument);
+    if (!ids.length) {
+        return;
+    }
+    const lus = await attendreLectures(ids, async (id) => (await http.get(`/documents/${id}`)).data, { arreter: () => !actif });
+    if (!actif || !lus.size) {
+        return;
+    }
+    if (document.value && lus.has(document.value.idDocument)) {
+        const lu = lus.get(document.value.idDocument);
+        document.value = { ...document.value, ...lu, erreurs: erreursDe(lu) };
+    }
+    if (lot.value) {
+        const resultats = lot.value.resultats.map((r) => (lus.has(r.idDocument) ? { ...r, statutVerification: lus.get(r.idDocument).statutVerification, scoreConfiance: lus.get(r.idDocument).scoreConfiance } : r));
+        lot.value = { ...lot.value, resultats };
+    }
+    emit('depose');
 }
 </script>
 
@@ -164,7 +189,7 @@ async function deposer() {
         </form>
         <template #footer>
             <Button label="Fermer" text severity="secondary" :disabled="occupe" @click="visible = false" />
-            <Button type="submit" form="formulaire-depot" :label="occupe ? 'Lecture en cours…' : 'Envoyer'" icon="pi pi-upload" :loading="occupe" />
+            <Button type="submit" form="formulaire-depot" :label="occupe ? 'Envoi en cours…' : 'Envoyer'" icon="pi pi-upload" :loading="occupe" />
         </template>
     </Dialog>
 </template>

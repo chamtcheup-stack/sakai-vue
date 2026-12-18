@@ -1,5 +1,26 @@
-import { describe, expect, it } from 'vitest';
-import { aVerifier, chiffresDocuments, confiance, controleClient, DELAI_LECTURE, FICHIERS_PAR_LOT_MAX, filtrerDocuments, lireDate, normaliserNom, peuFiable, SEUIL_PEU_FIABLE, TAILLE_MAX_ENVOI, verifierFichiers } from './documents';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+    attendreLectures,
+    aVerifier,
+    chiffresDocuments,
+    confiance,
+    controleClient,
+    DELAI_LECTURE,
+    enLecture,
+    erreursDe,
+    estPieceIdentite,
+    expiree,
+    FICHIERS_PAR_LOT_MAX,
+    filtrerDocuments,
+    lireDate,
+    lireMontant,
+    normaliserNom,
+    peuFiable,
+    SEUIL_PEU_FIABLE,
+    TAILLE_MAX_ENVOI,
+    verifierFichiers
+} from './documents';
+import { statutDocument } from './libelles';
 
 const doc = (idDocument, statutVerification, scoreConfiance) => ({ idDocument, statutVerification, scoreConfiance });
 const JEU = [doc(1, 'VALIDE', 40), doc(3, 'EN_ATTENTE', 59.9), doc(4, 'EN_ATTENTE', null), doc(5, 'INCOMPLET', 88), doc(8, 'ECHEC_LECTURE', 0), doc(9, 'REJETE', 95)];
@@ -32,9 +53,9 @@ describe('documents peu fiables et à vérifier', () => {
     });
 
     it('compte les documents par statut, et les peu fiables encore à vérifier', () => {
-        expect(chiffresDocuments(JEU)).toEqual({ EN_ATTENTE: 2, INCOMPLET: 1, ECHEC_LECTURE: 1, PEU_FIABLES: 1, VALIDE: 1, REJETE: 1 });
-        expect(chiffresDocuments([doc(2, null, 30)])).toEqual({ EN_ATTENTE: 1, INCOMPLET: 0, ECHEC_LECTURE: 0, PEU_FIABLES: 1, VALIDE: 0, REJETE: 0 });
-        expect(chiffresDocuments([])).toEqual({ EN_ATTENTE: 0, INCOMPLET: 0, ECHEC_LECTURE: 0, PEU_FIABLES: 0, VALIDE: 0, REJETE: 0 });
+        expect(chiffresDocuments(JEU)).toEqual({ EN_LECTURE: 0, EN_ATTENTE: 2, INCOMPLET: 1, ECHEC_LECTURE: 1, PEU_FIABLES: 1, VALIDE: 1, REJETE: 1 });
+        expect(chiffresDocuments([doc(2, null, 30)])).toEqual({ EN_LECTURE: 0, EN_ATTENTE: 1, INCOMPLET: 0, ECHEC_LECTURE: 0, PEU_FIABLES: 1, VALIDE: 0, REJETE: 0 });
+        expect(chiffresDocuments([])).toEqual({ EN_LECTURE: 0, EN_ATTENTE: 0, INCOMPLET: 0, ECHEC_LECTURE: 0, PEU_FIABLES: 0, VALIDE: 0, REJETE: 0 });
     });
 
     it('filtre : à vérifier le plus ancien d’abord, sinon le plus récent d’abord', () => {
@@ -97,5 +118,95 @@ describe('fichiers à envoyer', () => {
         expect(verifierFichiers([fichier('a.png', 6_000_000), fichier('b.pdf', 4_000_001)])).toBe('Les fichiers dépassent 10 Mo en tout : envoyez-les en plusieurs fois.');
         expect(verifierFichiers([fichier('a.png'), fichier('note.docx')])).toBe('Seuls les images (PNG, JPEG, TIFF) et les PDF sont acceptés : note.docx.');
         expect(verifierFichiers([fichier('sans-extension')])).toBe('Seuls les images (PNG, JPEG, TIFF) et les PDF sont acceptés : sans-extension.');
+    });
+});
+
+describe('lecture en arrière-plan (2026-12-18)', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('« Lecture en cours » se compte à part et ne se vérifie pas encore', () => {
+        expect(enLecture({ statutVerification: 'EN_LECTURE' })).toBe(true);
+        expect(enLecture({ statutVerification: 'EN_ATTENTE' })).toBe(false);
+        expect(aVerifier({ statutVerification: 'EN_LECTURE' })).toBe(false);
+        expect(chiffresDocuments([doc(1, 'EN_LECTURE', null), doc(2, 'EN_ATTENTE', 90)])).toMatchObject({ EN_LECTURE: 1, EN_ATTENTE: 1 });
+        expect(statutDocument('EN_LECTURE')).toEqual({ libelle: 'Lecture en cours', niveau: 'info' });
+    });
+
+    it('les champs demandés et absents deviennent les erreurs à afficher', () => {
+        expect(erreursDe({ statutVerification: 'INCOMPLET', champsManquants: ['montant'] })).toEqual(['champ manquant: montant']);
+        expect(erreursDe({ statutVerification: 'ECHEC_LECTURE', champsManquants: [] })).toEqual(['lecture impossible']);
+        expect(erreursDe({ statutVerification: 'INCOMPLET', erreurs: ['champ manquant: nom'] })).toEqual(['champ manquant: nom']);
+        expect(erreursDe({ statutVerification: 'EN_ATTENTE' })).toEqual([]);
+    });
+
+    it('attend la fin des lectures en relisant chaque document', async () => {
+        vi.useFakeTimers();
+        const suites = { 7: ['EN_LECTURE', 'EN_LECTURE', 'EN_ATTENTE'], 8: ['INCOMPLET'] };
+        const lire = vi.fn(async (id) => ({ idDocument: id, statutVerification: suites[id].length > 1 ? suites[id].shift() : suites[id][0] }));
+        const attente = attendreLectures([7, 8], lire, { intervalle: 2000, delai: 300_000 });
+        await vi.advanceTimersByTimeAsync(6000);
+        const lus = await attente;
+        expect(lus.get(7).statutVerification).toBe('EN_ATTENTE');
+        expect(lus.get(8).statutVerification).toBe('INCOMPLET');
+        expect(lire.mock.calls.filter(([id]) => id === 8)).toHaveLength(1);
+        expect(lire.mock.calls.filter(([id]) => id === 7)).toHaveLength(3);
+    });
+
+    it('rend les documents tels quels au bout du délai, et réessaie après une erreur', async () => {
+        vi.useFakeTimers();
+        let appels = 0;
+        const lire = vi.fn(async (id) => {
+            appels += 1;
+            if (appels === 1) {
+                throw new Error('réseau');
+            }
+            return { idDocument: id, statutVerification: 'EN_LECTURE' };
+        });
+        const attente = attendreLectures([9], lire, { intervalle: 1000, delai: 3000 });
+        await vi.advanceTimersByTimeAsync(5000);
+        const lus = await attente;
+        expect(lus.get(9).statutVerification).toBe('EN_LECTURE');
+        expect(lire).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe('expiration et revenu lu (2026-12-18)', () => {
+    it('une pièce est expirée le lendemain de sa date d’expiration', () => {
+        const aujourdhui = new Date(2026, 11, 18, 10, 0, 0);
+        expect(expiree({ dateExpiration: '2026-12-17' }, aujourdhui)).toBe(true);
+        expect(expiree({ dateExpiration: '2026-12-18' }, aujourdhui)).toBe(false);
+        expect(expiree({ dateExpiration: null }, aujourdhui)).toBe(false);
+        expect(expiree({}, aujourdhui)).toBe(false);
+    });
+
+    it('reconnaît une pièce d’identité comme le serveur', () => {
+        expect(estPieceIdentite('Pièce d’identité')).toBe(true);
+        expect(estPieceIdentite('CARTE NATIONALE D’IDENTITÉ')).toBe(true);
+        expect(estPieceIdentite('Passeport')).toBe(true);
+        expect(estPieceIdentite('Bulletin de salaire')).toBe(false);
+        expect(estPieceIdentite(null)).toBe(false);
+    });
+
+    it('lit un montant écrit comme sur un bulletin', () => {
+        expect(lireMontant('250 000 FCFA')).toBe(250000);
+        expect(lireMontant('250\u00a0000 F CFA')).toBe(250000);
+        expect(lireMontant('250.000')).toBe(250000);
+        expect(lireMontant('1 250 000,50')).toBe(1250000.5);
+        expect(lireMontant('net')).toBeNull();
+        expect(lireMontant(null)).toBeNull();
+    });
+
+    it('compare le salaire net d’un bulletin au revenu mensuel de la fiche, à 10 % près', () => {
+        const client = { nom: 'Mballa', prenom: 'Jeanne', revenuMensuel: 250000 };
+        const ligne = (lu, fiche = client, type = 'Bulletin de salaire') => controleClient({ salaire_net: lu }, fiche, type).find((l) => l.champ === 'salaire_net');
+        expect(ligne('245 000 FCFA')).toMatchObject({ libelle: 'Revenu mensuel', lu: '245 000 FCFA', etat: 'CONCORDE' });
+        expect(ligne('275 000 FCFA').etat).toBe('CONCORDE');
+        expect(ligne('200 000 FCFA').etat).toBe('DIFFERE');
+        expect(ligne('245 000 FCFA', { ...client, revenuMensuel: null }).etat).toBe('A_VERIFIER');
+        expect(ligne('environ deux cent mille').etat).toBe('A_VERIFIER');
+        expect(ligne(undefined).etat).toBe('NON_LU');
+        expect(ligne('245 000 FCFA', client, 'BULLETIN DE SALAIRE').etat).toBe('CONCORDE');
+        expect(ligne('245 000 FCFA', client, 'Pièce d’identité')).toBeUndefined();
+        expect(controleClient({}, client)).toHaveLength(3);
     });
 });

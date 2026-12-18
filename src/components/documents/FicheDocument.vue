@@ -3,14 +3,14 @@ import Champ from '@/components/Champ.vue';
 import ApercuFichier from '@/components/documents/ApercuFichier.vue';
 import ChampsLus from '@/components/documents/ChampsLus.vue';
 import Statut from '@/components/Statut.vue';
-import { aVerifier, controleClient } from '@/service/documents';
+import { aVerifier, cleType, controleClient, enLecture, erreursDe, estPieceIdentite, expiree } from '@/service/documents';
 import { ErreurApi } from '@/service/erreurs';
 import { date, dateHeure } from '@/service/format';
 import { useFormulaire } from '@/service/formulaire';
 import { http } from '@/service/http';
 import { etatControle, statutDocument } from '@/service/libelles';
 import { peut } from '@/service/session';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 
 /**
  * La fiche d'un document : le fichier d'origine à côté de ce que la lecture automatique en a tiré, le nom, le prénom et
@@ -29,10 +29,12 @@ const alerte = ref('');
 let numero = 0;
 
 const decideur = computed(() => !!document.value && peut('VERIFIER_DOCUMENTS') && aVerifier(document.value));
-const controle = computed(() => (client.value ? controleClient(document.value?.champsConnus, client.value) : []));
+const controle = computed(() => (client.value ? controleClient(document.value?.champsConnus, client.value, document.value?.typeDocument) : []));
+// Le salaire net d'un bulletin est déjà dans le contrôle : la lecture automatique ne le répète pas
+const dejaControles = computed(() => (client.value ? ['nom', 'prenom', 'date_naissance', ...(cleType(document.value?.typeDocument) === 'bulletin de salaire' ? ['salaire_net'] : [])] : []));
 const decision = computed(() => {
     const d = document.value;
-    if (!d || aVerifier(d)) {
+    if (!d || aVerifier(d) || enLecture(d)) {
         return '';
     }
     // « Rejeté le 04/12/2026 10:20, par le compte n° 3 : Pièce expirée » : le motif, texte libre, vient en dernier
@@ -67,7 +69,18 @@ async function charger() {
     if (lecture === numero && document.value) {
         await chargerClient(lecture);
     }
+    if (lecture === numero) {
+        suivreLecture();
+    }
 }
+
+// Lecture en arrière-plan (2026-12-18) : la fiche se relit toutes les 5 s jusqu'au résultat
+let minuteurLecture = null;
+function suivreLecture() {
+    clearTimeout(minuteurLecture);
+    minuteurLecture = document.value && enLecture(document.value) ? setTimeout(charger, 5000) : null;
+}
+onBeforeUnmount(() => clearTimeout(minuteurLecture));
 
 // La fiche du client, pour le contrôle ; sans elle (droit absent, refus), le reste de la fiche s'affiche
 async function chargerClient(lecture) {
@@ -109,21 +122,39 @@ async function apresRefus(fenetre, message) {
     }
 }
 
-// ----- Valider, après confirmation -----
-const validation = reactive({ visible: false });
-const { occupe: occupeValidation, message: refusValidation, statut: statutValidation, envoyer: envoyerValidation, vider: viderValidation } = useFormulaire();
+// ----- Valider, après confirmation : avec la date d'expiration de la pièce (obligatoire pour une pièce d'identité) -----
+const validation = reactive({ visible: false, expiration: null });
+const { occupe: occupeValidation, erreurs: erreursValidation, message: refusValidation, statut: statutValidation, envoyer: envoyerValidation, vider: viderValidation } = useFormulaire();
+const identite = computed(() => estPieceIdentite(document.value?.typeDocument));
+const aujourdhui = () => {
+    const jour = new Date();
+    jour.setHours(0, 0, 0, 0);
+    return jour;
+};
+// AAAA-MM-JJ, jour local, dans les deux sens (toISOString reculerait d'un jour avant 1 h)
+const iso = (valeur) => `${valeur.getFullYear()}-${String(valeur.getMonth() + 1).padStart(2, '0')}-${String(valeur.getDate()).padStart(2, '0')}`;
+const jourDe = (texte) => {
+    const [annee, mois, jour] = texte.split('-').map(Number);
+    return new Date(annee, mois - 1, jour);
+};
 
 function ouvrirValidation() {
     viderValidation();
     reussite.value = '';
     alerte.value = '';
+    validation.expiration = document.value?.dateExpiration ? jourDe(document.value.dateExpiration) : null;
     validation.visible = true;
 }
 
 async function valider() {
+    if (identite.value && !validation.expiration) {
+        erreursValidation.dateExpiration = 'La date d’expiration d’une pièce d’identité est obligatoire.';
+        return;
+    }
     let valide = null;
+    const corps = validation.expiration ? { dateExpiration: iso(validation.expiration) } : {};
     const ok = await envoyerValidation(async () => {
-        valide = (await http.post(`/documents/${props.idDocument}/valider`)).data;
+        valide = (await http.post(`/documents/${props.idDocument}/valider`, corps)).data;
     });
     if (ok) {
         validation.visible = false;
@@ -186,6 +217,7 @@ async function rejeter() {
             </div>
         </div>
 
+        <Message v-if="document && enLecture(document)" severity="info" icon="pi pi-spin pi-spinner">Lecture en cours : le résultat s’affiche ici dès qu’il est prêt. On ne décide pas avant.</Message>
         <Message v-if="reussite" severity="success" icon="pi pi-check-circle">{{ reussite }}</Message>
         <Message v-if="alerte" severity="error" icon="pi pi-exclamation-circle">{{ alerte }}</Message>
         <Message v-if="erreur" severity="error" icon="pi pi-exclamation-circle">
@@ -226,6 +258,13 @@ async function rejeter() {
                             <dt>Fichier</dt>
                             <dd class="break-all">{{ document.nomFichier || '—' }}</dd>
                         </div>
+                        <div v-if="document.dateExpiration">
+                            <dt>Expire le</dt>
+                            <dd class="flex flex-wrap items-center gap-2">
+                                {{ date(document.dateExpiration) }}
+                                <Statut v-if="expiree(document)" libelle="Expirée" niveau="critique" />
+                            </dd>
+                        </div>
                         <div v-if="decision" class="pleine-largeur">
                             <dt>Décision</dt>
                             <dd class="break-words">{{ decision }}</dd>
@@ -254,7 +293,8 @@ async function rejeter() {
                         :champs-connus="document.champsConnus"
                         :champs-inconnus="document.champsInconnus"
                         :texte="document.texte"
-                        :sans-champs="client ? ['nom', 'prenom', 'date_naissance'] : []"
+                        :erreurs="erreursDe(document)"
+                        :sans-champs="dejaControles"
                     />
                 </div>
             </div>
@@ -263,7 +303,28 @@ async function rejeter() {
         <Dialog v-if="decideur || validation.visible" v-model:visible="validation.visible" modal header="Valider le document" class="w-full max-w-lg mx-4" :closable="!occupeValidation" :close-on-escape="!occupeValidation">
             <div class="flex flex-col gap-4 pt-1">
                 <p>Vous avez vérifié la pièce et vous l’acceptez. La décision est définitive : elle ne pourra plus changer.</p>
-                <Message v-if="refusValidation" severity="error" icon="pi pi-exclamation-circle">{{ refusValidation }}</Message>
+                <Message v-if="refusValidation && !erreursValidation.dateExpiration" severity="error" icon="pi pi-exclamation-circle">{{ refusValidation }}</Message>
+                <Champ
+                    id="expiration-validation"
+                    libelle="Date d’expiration de la pièce"
+                    :erreur="erreursValidation.dateExpiration"
+                    :aide="identite ? 'Obligatoire pour une pièce d’identité : vérifiez-la sur la pièce.' : 'Facultative : à remplir si la pièce en porte une.'"
+                    :obligatoire="identite"
+                >
+                    <DatePicker
+                        v-model="validation.expiration"
+                        input-id="expiration-validation"
+                        :min-date="aujourdhui()"
+                        :manual-input="false"
+                        date-format="dd/mm/yy"
+                        placeholder="JJ/MM/AAAA"
+                        show-icon
+                        icon-display="input"
+                        show-button-bar
+                        :invalid="!!erreursValidation.dateExpiration"
+                        fluid
+                    />
+                </Champ>
             </div>
             <template #footer>
                 <Button label="Annuler" text severity="secondary" :disabled="occupeValidation" @click="validation.visible = false" />

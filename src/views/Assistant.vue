@@ -13,7 +13,7 @@ const route = useRoute();
 const router = useRouter();
 
 const ONGLETS = [
-    { valeur: 'question', titre: 'Poser une question', icone: 'pi pi-comments', droit: 'CONSULTER_DOCUMENTS' },
+    { valeur: 'question', titre: 'Poser une question', icone: 'pi pi-comments', droit: 'INTERROGER_ASSISTANT' },
     { valeur: 'textes', titre: 'Textes de l’assistant', icone: 'pi pi-book', droit: 'GERER_ASSISTANT' }
 ];
 const onglets = computed(() => ONGLETS.filter((o) => peut(o.droit)));

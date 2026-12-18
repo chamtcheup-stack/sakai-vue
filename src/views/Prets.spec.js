@@ -31,7 +31,6 @@ const PRET = {
     nomValideur: 'Fotso Serge'
 };
 const REMBOURSE = { ...PRET, idPret: 7, numeroPret: 'PRT-2026-000007', montantAccorde: 1000000, dureeMois: 12, dateOctroi: '2026-06-01', statut: 'REMBOURSE', idClient: 6, nomClient: 'Kribi Bois SARL' };
-const NOUVEAU = { ...PRET, idPret: 10, numeroPret: 'PRT-2026-000010', montantAccorde: 1500000, dureeMois: 24, dateOctroi: '2026-12-03', idCompteDeblocage: 12, numeroCompteDeblocage: 'CM0000000012' };
 
 const echeance = (n, dateEcheance, statutPaiement, autres = {}) => ({
     idEcheance: 100 + n,
@@ -198,13 +197,6 @@ async function remplirGarantie(type = 'Gage de véhicule', description = 'Toyota
     await choisirDate('date-garantie', jour);
 }
 
-async function choisirClient(id, client) {
-    page.findAllComponents({ name: 'ChoixClient' })
-        .find((c) => c.props('inputId') === id)
-        .vm.$emit('update:modelValue', client);
-    await flushPromises();
-}
-
 describe('page Prêts et échéances', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date'] });
@@ -351,58 +343,11 @@ describe('page Prêts et échéances', () => {
         expect(saisie).not.toContain('CM0000000014');
     });
 
-    it('Engagements : accorde un prêt sans demande ; un refus d’endettement s’affiche', async () => {
-        const reponses = [
-            { statut: 400, donnees: { erreur: 'Prêt refusé : le taux d’endettement calculé (41,20 %) dépasse la limite autorisée de 33 %.' } },
-            { statut: 400, donnees: { erreur: 'Données invalides', champs: { compteDeblocage: 'Le compte de déblocage est obligatoire : c’est lui qui reçoit les fonds du prêt.' } } },
-            { statut: 201, donnees: NOUVEAU }
-        ];
-        let envois = 0;
-        await ouvrir(ENGAGEMENTS, {
-            'POST /prets': () => reponses[envois++],
-            'GET /prets/10': { donnees: NOUVEAU },
-            'GET /echeances/pret/10': { donnees: [] },
-            'GET /garanties/pret/10': { donnees: [] },
-            'GET /prets/10/relances': { donnees: [] }
-        });
-        await cliquer('Accorder un prêt sans demande');
-        expect(appelsA('GET /produits-pret')).toHaveLength(1);
-
-        // Rien n'est envoyé tant que le formulaire est incomplet
-        await envoyer('#formulaire-pret-sans-demande');
-        expect(appelsA('POST /prets')).toHaveLength(0);
-        const vide = simple(ecran.find('#formulaire-pret-sans-demande').text());
-        for (const attendu of ['Choisissez le client.', 'Choisissez le produit de prêt.', 'Saisissez un montant supérieur à 0.', 'Saisissez une durée d’au moins 1 mois.']) {
-            expect(vide).toContain(attendu);
-        }
-
-        await choisirClient('client-pret-sans-demande', JEANNE);
-        await choisir('produit-pret-sans-demande', 1);
-        await saisirNombre('montant-pret-sans-demande', 1500000);
-        await saisirNombre('duree-pret-sans-demande', 24);
-        const rempli = simple(ecran.find('#formulaire-pret-sans-demande').text());
-        expect(rempli).toContain('100 000 FCFA à 2 000 000 FCFA');
-        expect(rempli).toContain('6 à 36 mois');
-        expect(appelsA('GET /comptes').at(-1).params).toMatchObject({ idClient: 5, statut: 'ACTIF' });
-
-        await envoyer('#formulaire-pret-sans-demande');
-        expect(appelsA('POST /prets')[0].corps).toEqual({ client: { idClient: 5 }, produitPret: { idProduit: 1 }, montantAccorde: 1500000, dureeMois: 24, compteDeblocage: { idCompte: 12 } });
-        expect(simple(ecran.find('#formulaire-pret-sans-demande').text())).toContain('Prêt refusé : le taux d’endettement calculé (41,20 %) dépasse la limite autorisée de 33 %.');
-
-        await envoyer('#formulaire-pret-sans-demande');
-        expect(simple(ecran.find('#compte-pret-sans-demande-erreur').text())).toBe('Le compte de déblocage est obligatoire : c’est lui qui reçoit les fonds du prêt.');
-
-        await envoyer('#formulaire-pret-sans-demande');
-        expect(appelsA('POST /prets')).toHaveLength(3);
-        expect(ecran.find('#formulaire-pret-sans-demande').exists()).toBe(false);
-        expect(appelsA('GET /prets/10')).toHaveLength(1);
-        expect(simple(ecran.text())).toContain('Prêt PRT-2026-000010');
-    });
-
-    it('Engagements n’encaisse pas ; l’administrateur lit seulement', async () => {
+    it('Engagements n’encaisse pas et n’accorde aucun prêt sans demande ; l’administrateur lit seulement', async () => {
         await ouvrir(ENGAGEMENTS, {}, '/prets?pret=9');
         expect(boutons('Encaisser')).toHaveLength(0);
-        expect(bouton('Accorder un prêt sans demande')).toBeTruthy();
+        // Un prêt naît seulement d'une demande accordée (2026-12-18) : plus de prêt direct
+        expect(bouton('Accorder un prêt sans demande')).toBeUndefined();
         fermer();
 
         await ouvrir(ADMIN, {}, '/prets?pret=9');

@@ -1,10 +1,50 @@
+import { cleType, expiree } from './documents';
+import { ErreurApi } from './erreurs';
 import { lireDate, montant } from './format';
+import { http } from './http';
 import { etatEcheance, resteEcheance } from './recouvrement';
 
 /**
  * Les aides communes aux pages de l'espace client (conception du 2026-12-10). Le serveur ne rend au client que ses
  * propres comptes, opérations, demandes, prêts et documents : le site n'envoie jamais d'identifiant de client.
  */
+
+/**
+ * Ce que le client doit refaire (2026-12-18) : chaque document rejeté ou expiré qui n'a pas été remplacé par un document
+ * plus récent du même type. La liste reçue n'est pas modifiée.
+ */
+export function documentsARefaire(documents, aujourdhui = new Date()) {
+    const vus = new Set();
+    const aRefaire = [];
+    for (const document of [...documents].sort((a, b) => b.idDocument - a.idDocument)) {
+        const type = cleType(document.typeDocument);
+        if (vus.has(type)) {
+            continue;
+        }
+        vus.add(type);
+        if (document.statutVerification === 'REJETE' || expiree(document, aujourdhui)) {
+            aRefaire.push(document);
+        }
+    }
+    return aRefaire;
+}
+
+/**
+ * Les pièces demandées pour les demandes de prêt en attente du client (2026-12-18) : pour chacune, ses pièces exigées pas
+ * encore validées. Une erreur du serveur n'empêche pas la page de s'afficher : rien n'est rendu.
+ */
+export async function chargerPiecesDemandees() {
+    try {
+        const demandes = (await http.get('/demandes-pret', { params: { statut: 'EN_ATTENTE', taille: 50 } })).data ?? [];
+        const resultats = await Promise.all(demandes.map(async (demande) => ({ demande, pieces: ((await http.get(`/demandes-pret/${demande.idDemande}/pieces`)).data ?? []).filter((piece) => piece.etat !== 'VALIDEE') })));
+        return resultats.filter(({ pieces }) => pieces.length);
+    } catch (erreur) {
+        if (!(erreur instanceof ErreurApi)) {
+            throw erreur;
+        }
+        return [];
+    }
+}
 
 /** Les types de pièces proposés au client qui dépose un document (un texte libre : ce ne sont que des suggestions). */
 export const TYPES_PIECES_CLIENT = ['Pièce d’identité', 'Justificatif de domicile', 'Bulletin de salaire', 'Relevé bancaire', 'Avis d’imposition', 'Titre de propriété'];

@@ -117,20 +117,27 @@ describe('garde des pages', () => {
         expect(aller('/documents')).toEqual(ACCUEIL);
     });
 
-    it('ouvre l’assistant à qui lit les documents, sans en faire une page d’accueil ; pas aux Finances', async () => {
+    // Depuis le 2026-12-18, l’assistant est à qui a le droit INTERROGER_ASSISTANT (tout le personnel), Finances comprises ;
+    // lire les documents ne suffit plus
+    it('ouvre l’assistant à qui peut l’interroger, Finances comprises, sans en faire une page d’accueil', async () => {
         expect(router.resolve('/assistant').name).toBe('assistant');
-        await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'CONSULTER_DOCUMENTS', 'CONSULTER_FRAUDE']));
+        await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'CONSULTER_DOCUMENTS', 'CONSULTER_FRAUDE', 'INTERROGER_ASSISTANT']));
         expect(aller('/assistant')).toBeUndefined();
         expect(aller('/assistant?onglet=textes')).toBeUndefined();
         expect(aller('/')).toEqual({ name: 'fraude' });
         deconnecter();
 
-        await entrer(profil('ROLE_ENGAGEMENTS', ['CONSULTER_CLIENTS', 'CONSULTER_DEMANDES', 'CONSULTER_DOCUMENTS']));
+        await entrer(profil('ROLE_ENGAGEMENTS', ['CONSULTER_CLIENTS', 'CONSULTER_DEMANDES', 'CONSULTER_DOCUMENTS', 'INTERROGER_ASSISTANT']));
         expect(aller('/assistant')).toBeUndefined();
         expect(aller('/')).toEqual({ name: 'demandes' });
         deconnecter();
 
-        await entrer(profil('ROLE_FINANCES', ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_OPERATIONS', 'FAIRE_OPERATIONS']));
+        await entrer(profil('ROLE_FINANCES', ['CONSULTER_CLIENTS', 'CONSULTER_COMPTES', 'CONSULTER_OPERATIONS', 'FAIRE_OPERATIONS', 'INTERROGER_ASSISTANT']));
+        expect(aller('/assistant')).toBeUndefined();
+        expect(aller('/')).toEqual({ name: 'guichet' });
+        deconnecter();
+
+        await entrer(profil('ROLE_SECRETARIAT', ['CONSULTER_CLIENTS', 'CONSULTER_DOCUMENTS', 'CONSULTER_FRAUDE']));
         expect(aller('/assistant')).toEqual(ACCUEIL);
     });
 

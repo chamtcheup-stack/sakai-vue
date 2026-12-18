@@ -112,7 +112,8 @@ export const PAGES = [
         chemin: '/assistant',
         titre: 'Assistant',
         icone: 'pi pi-comments',
-        droits: ['CONSULTER_DOCUMENTS'],
+        // Tout le personnel depuis le 2026-12-18 (avant : qui lisait les documents)
+        droits: ['INTERROGER_ASSISTANT'],
         section: 'quotidien',
         resume: 'Questions sur les procédures et les conditions de la SCE, réponses avec leurs sources.'
     },

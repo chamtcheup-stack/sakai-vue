@@ -1,8 +1,9 @@
 <script setup>
 import FormulaireTexte from '@/components/assistant/FormulaireTexte.vue';
-import { listerTextes, supprimerTexte } from '@/service/assistant';
+import { ROLES } from '@/navigation';
+import { listerTextes, questionsSansReponse, retirerQuestion, supprimerTexte } from '@/service/assistant';
 import { ErreurApi } from '@/service/erreurs';
-import { date, nombre } from '@/service/format';
+import { date, dateHeure, nombre } from '@/service/format';
 import { useFormulaire } from '@/service/formulaire';
 import { useToast } from 'primevue/usetoast';
 import { onMounted, reactive, ref } from 'vue';
@@ -61,7 +62,35 @@ async function supprimer() {
     }
 }
 
-onMounted(charger);
+// ----- Questions restées sans réponse (2026-12-18) : ce qui manque aux textes, d'après les questions du personnel -----
+const sansReponse = reactive({ lignes: [], chargement: true, erreur: '' });
+async function chargerQuestions() {
+    sansReponse.chargement = true;
+    sansReponse.erreur = '';
+    try {
+        sansReponse.lignes = await questionsSansReponse();
+    } catch (e) {
+        if (!(e instanceof ErreurApi)) {
+            throw e;
+        }
+        sansReponse.erreur = e.message;
+    } finally {
+        sansReponse.chargement = false;
+    }
+}
+async function retirer(question) {
+    try {
+        await retirerQuestion(question.idQuestion);
+    } catch (e) {
+        if (!(e instanceof ErreurApi)) {
+            throw e;
+        }
+        sansReponse.erreur = e.message;
+    }
+    await chargerQuestions();
+}
+
+onMounted(() => Promise.all([charger(), chargerQuestions()]));
 </script>
 
 <template>
@@ -122,6 +151,25 @@ onMounted(charger);
                 </li>
             </ul>
         </template>
+
+        <section id="questions-sans-reponse" class="flex flex-col gap-3" aria-labelledby="titre-sans-reponse">
+            <div class="flex flex-col gap-1">
+                <h3 id="titre-sans-reponse" class="m-0">Questions restées sans réponse</h3>
+                <p class="m-0 text-muted-color">Les questions du personnel auxquelles les textes n’ont pas répondu : de quoi ajouter ou compléter un texte. Les 500 dernières sont gardées.</p>
+            </div>
+            <Message v-if="sansReponse.erreur" severity="error" icon="pi pi-exclamation-circle">{{ sansReponse.erreur }}</Message>
+            <Skeleton v-if="sansReponse.chargement" height="4rem" />
+            <p v-else-if="!sansReponse.lignes.length" class="m-0 text-muted-color">Aucune question restée sans réponse.</p>
+            <ul v-else class="flex flex-col gap-2 m-0 p-0 list-none">
+                <li v-for="q in sansReponse.lignes" :key="q.idQuestion" class="flex flex-wrap items-start justify-between gap-2 border border-surface rounded-lg p-3">
+                    <div class="flex flex-col gap-1 min-w-0">
+                        <span class="break-words">{{ q.question }}</span>
+                        <span class="text-sm text-muted-color">{{ dateHeure(q.dateQuestion) }} · {{ ROLES[q.role] ?? 'Rôle non noté' }}</span>
+                    </div>
+                    <Button label="Retirer" icon="pi pi-check" text size="small" :aria-label="`Retirer la question n° ${q.idQuestion}`" @click="retirer(q)" />
+                </li>
+            </ul>
+        </section>
 
         <FormulaireTexte v-model:visible="formulaire.visible" :id-texte="formulaire.idTexte" @enregistre="surEnregistre" />
 

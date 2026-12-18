@@ -10,10 +10,14 @@ import { reactive, ref, watch } from 'vue';
 /**
  * Le dépôt d'une pièce par le client : un seul fichier par envoi (POST /api/documents/upload, champ « file »), son type
  * (obligatoire ici, alors que le serveur l'accepte vide) et, au choix, le prêt qu'elle concerne. Le serveur prend le
- * client connecté et lit le fichier tout de suite : l'attente peut durer, d'où le délai de 5 minutes. La lecture que le
- * serveur rend n'est pas montrée : c'est la SCE qui vérifie le document.
+ * client connecté, range le fichier et le lit en arrière-plan (2026-12-18) ; le délai de 5 minutes reste pour l'envoi.
+ * La lecture n'est pas montrée : c'est la SCE qui vérifie le document. typeInitial préremplit le type : une pièce
+ * demandée pour une demande de prêt, depuis « Mes documents ».
  */
 const visible = defineModel('visible', { type: Boolean, default: false });
+const props = defineProps({
+    typeInitial: { type: String, default: '' }
+});
 const emit = defineEmits(['depose']);
 
 const saisie = reactive({ fichier: null, typeDocument: '', idPret: null });
@@ -44,7 +48,7 @@ async function chargerPrets() {
 watch(visible, (ouverte) => {
     if (ouverte) {
         vider();
-        Object.assign(saisie, { fichier: null, typeDocument: '', idPret: null });
+        Object.assign(saisie, { fichier: null, typeDocument: props.typeInitial ?? '', idPret: null });
         if (champFichier.value) {
             champFichier.value.value = '';
         }
@@ -134,7 +138,7 @@ async function deposer() {
             </Champ>
             <Message v-if="prets.erreur" severity="warn" icon="pi pi-exclamation-triangle">Vos prêts n’ont pas pu être lus : {{ prets.erreur }}</Message>
 
-            <Message v-if="occupe" severity="info" icon="pi pi-spin pi-spinner">Envoi et lecture du document… Cela peut prendre une à deux minutes.</Message>
+            <Message v-if="occupe" severity="info" icon="pi pi-spin pi-spinner">Envoi du document…</Message>
         </form>
         <template #footer>
             <Button label="Annuler" text severity="secondary" :disabled="occupe" @click="visible = false" />

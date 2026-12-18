@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PAGES, SECTIONS } from '@/navigation';
-import { SEUIL_PEU_FIABLE } from '@/service/documents';
+import { SEUIL_PEU_FIABLE, TOLERANCE_REVENU } from '@/service/documents';
 import { TYPES_PIECES_CLIENT } from '@/service/espaceClient';
 import {
     CANAUX_RELANCE,
@@ -13,6 +13,7 @@ import {
     TYPES_COMPTE,
     TYPES_GARANTIE,
     etatControle,
+    etatPiece,
     etatPromesse,
     niveauRisque,
     statutAlerte,
@@ -60,6 +61,7 @@ describe.skipIf(!existsSync(SERVEUR))('les textes de départ de l’assistant', 
 
     it('02 : les statuts d’une demande de prêt', () => {
         exiger('02-demande-de-pret.md', `Les statuts d'une demande de prêt sont : ${liste(libelles(STATUTS_DEMANDE_PROPOSES))}.`);
+        exiger('02-demande-de-pret.md', `Les états d'une pièce exigée sont : ${liste(['VALIDEE', 'EN_VERIFICATION', 'EXPIREE', 'REJETEE', 'MANQUANTE'].map((code) => etatPiece(code).libelle))}.`);
     });
 
     it('03 : les statuts d’un prêt et d’une échéance', () => {
@@ -68,12 +70,15 @@ describe.skipIf(!existsSync(SERVEUR))('les textes de départ de l’assistant', 
         exiger(f, `Les statuts d'une échéance sont : ${liste(['A_VENIR', 'EN_RETARD', 'PAYEE'].map((code) => statutEcheance(code).libelle))}.`);
     });
 
-    it('02 et 03 : le prêt accordé sans demande, comme dans la page « Prêts et échéances »', () => {
-        // Le bouton du site : s'il disparaît, les deux textes doivent changer avec lui
+    it('02 et 03 : un prêt naît seulement d’une demande accordée, comme dans le site', () => {
+        // Plus de prêt direct depuis le 2026-12-18 : ni le site ni les textes n'en parlent
         const prets = readFileSync(join(process.cwd(), 'src', 'views', 'Prets.vue'), 'utf-8');
-        expect(prets, 'Prets.vue doit garder le bouton « Accorder un prêt sans demande »').toContain('label="Accorder un prêt sans demande"');
-        exiger('02-demande-de-pret.md', 'avec le bouton « Accorder un prêt sans demande » de la page « Prêts et échéances »');
-        exiger('03-pret-echeances-paiements.md', 'Un prêt de la SCE est accordé par les Engagements, sur une demande de prêt du client ou sans demande.');
+        expect(prets, 'Prets.vue ne propose plus de prêt sans demande').not.toContain('sans demande');
+        for (const fichier of textesPresents()) {
+            expect(corps(fichier), `${fichier} ne doit plus parler de prêt sans demande`).not.toContain('sans demande');
+        }
+        exiger('02-demande-de-pret.md', "Un prêt de la SCE n'est accordé que sur une demande de prêt En attente.");
+        exiger('03-pret-echeances-paiements.md', "Un prêt de la SCE naît seulement d'une demande de prêt accordée par les Engagements.");
     });
 
     it('04 : les types de garantie', () => {
@@ -91,7 +96,8 @@ describe.skipIf(!existsSync(SERVEUR))('les textes de départ de l’assistant', 
     it('06 : les pièces, les statuts et le contrôle des documents', () => {
         const f = '06-pieces-documents.md';
         exiger(f, `Les types de pièces sont : ${liste(TYPES_PIECES_CLIENT)}.`);
-        exiger(f, `Les statuts d'un document sont : ${liste(['EN_ATTENTE', 'INCOMPLET', 'ECHEC_LECTURE', 'VALIDE', 'REJETE'].map((code) => statutDocument(code).libelle))}.`);
+        exiger(f, `Les statuts d'un document sont : ${liste(['EN_LECTURE', 'EN_ATTENTE', 'INCOMPLET', 'ECHEC_LECTURE', 'VALIDE', 'REJETE'].map((code) => statutDocument(code).libelle))}.`);
+        exiger(f, `Le revenu mensuel lu sur un bulletin de salaire concorde avec celui de la fiche du client quand l'écart est de ${TOLERANCE_REVENU} % au plus.`);
         exiger(f, `Les résultats du contrôle d'un champ lu sont : ${liste(['CONCORDE', 'DIFFERE', 'NON_LU', 'A_VERIFIER'].map((code) => etatControle(code).libelle))}.`);
         exiger(f, `Un document lu avec un score de confiance inférieur à ${SEUIL_PEU_FIABLE} est signalé comme peu fiable.`);
     });

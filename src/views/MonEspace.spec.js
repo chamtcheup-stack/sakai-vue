@@ -227,6 +227,18 @@ describe('accueil du client : crédit et documents', () => {
         expect(cadre('documents-accueil').find('a[href="/mes-documents"]').exists()).toBe(true);
     });
 
+    it('mes documents : un document encore en lecture compte comme en attente', async () => {
+        await ouvrir({
+            'GET /documents': {
+                donnees: [
+                    { idDocument: 60, statutVerification: 'EN_LECTURE' },
+                    { idDocument: 61, statutVerification: 'VALIDE' }
+                ]
+            }
+        });
+        expect(simple(cadre('documents-accueil').text())).toContain('En attente de vérification : 1');
+    });
+
     it('les cadres du crédit et des documents en erreur n’empêchent pas les comptes', async () => {
         await ouvrir({ 'GET /prets': { statut: 500 }, 'GET /documents': { statut: 500 } });
         expect(cadre('credit-accueil').text()).toContain('Le serveur ne répond pas');

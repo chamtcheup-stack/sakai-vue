@@ -1,7 +1,7 @@
 <script setup>
 import ApercuFichier from '@/components/documents/ApercuFichier.vue';
 import Statut from '@/components/Statut.vue';
-import { aVerifier } from '@/service/documents';
+import { aVerifier, expiree } from '@/service/documents';
 import { ErreurApi } from '@/service/erreurs';
 import { date } from '@/service/format';
 import { http } from '@/service/http';
@@ -86,6 +86,10 @@ watch(
                         <div>
                             <dt>Fichier</dt>
                             <dd class="break-all">{{ document.nomFichier || '—' }}</dd>
+                        </div>
+                        <div v-if="document.dateExpiration">
+                            <dt>Expire le</dt>
+                            <dd>{{ date(document.dateExpiration) }}<template v-if="expiree(document)"> : la pièce a expiré, déposez une pièce à jour.</template></dd>
                         </div>
                         <div>
                             <dt>Prêt concerné</dt>

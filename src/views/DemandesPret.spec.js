@@ -263,6 +263,33 @@ describe('page Demandes de prêt', () => {
         }
     });
 
+    it('pièces exigées : chacune avec son état ; une pièce non validée empêche d’accorder', async () => {
+        const avecPieces = {
+            ...NON_ELIGIBLE,
+            motif: 'Pièces exigées non validées : Bulletin de salaire (manquante).',
+            pieces: [
+                { typePiece: 'Pièce d’identité', etat: 'VALIDEE', idDocument: 70, dateExpiration: '2031-05-12' },
+                { typePiece: 'Bulletin de salaire', etat: 'MANQUANTE', idDocument: null, dateExpiration: null }
+            ]
+        };
+        await ouvrir(ENGAGEMENTS, { 'GET /demandes-pret/4/eligibilite': { donnees: avecPieces } }, '/demandes-pret?demande=4');
+        const bloc = simple(ecran.find('#pieces-exigees').text());
+        for (const attendu of ['Pièces exigées', 'Pièce d’identité', 'Validée', 'Bulletin de salaire', 'Manquante']) {
+            expect(bloc).toContain(attendu);
+        }
+        // Un intertitre de la carte, à sa classe propre : Sakai donne 1,5 rem à un h4, et sa règle l'emporte sur les classes
+        // de Tailwind (sce.css ne ramène que h1 à h3). Taille mesurée dans Edge par le parcours du 2026-12-18.
+        expect(ecran.find('#pieces-exigees h4').classes()).toContain('titre-pieces');
+        expect(bouton('Accorder le prêt').attributes('disabled')).toBeDefined();
+        expect(simple(ecran.text())).toContain('Pièces exigées non validées : Bulletin de salaire (manquante).');
+    });
+
+    it('aucune pièce exigée : pas de liste de pièces', async () => {
+        await ouvrir(ENGAGEMENTS, { 'GET /demandes-pret/4/eligibilite': { donnees: { ...ELIGIBLE, pieces: [] } } }, '/demandes-pret?demande=4');
+        expect(ecran.find('#pieces-exigees').exists()).toBe(false);
+        expect(bouton('Accorder le prêt').attributes('disabled')).toBeUndefined();
+    });
+
     it('client sans compte actif : aucun compte proposé, la confirmation reste désactivée', async () => {
         await ouvrir(ENGAGEMENTS, { 'GET /comptes': { donnees: [], entetes: { 'x-total-count': '0' } } }, '/demandes-pret?demande=4');
         await cliquer('Accorder le prêt');

@@ -145,6 +145,53 @@ describe('mes documents', () => {
         expect(recent).not.toMatch(/nette|Motif/);
     });
 
+    it('une pièce expirée : « Expirée le … : déposez une pièce à jour »', async () => {
+        await ouvrir('/mes-documents', { 'GET /documents': { donnees: [document_(70, 'VALIDE', { typeDocument: 'Pièce d’identité', dateExpiration: '2020-12-31' })] } });
+        expect(simple(page.find('#liste-mes-documents').text())).toContain('Expirée le 31/12/2020 : déposez une pièce à jour.');
+    });
+
+    it('à faire : un document rejeté avec son motif, une pièce expirée ; un document remplacé n’y est plus', async () => {
+        const liste = [
+            document_(53, 'EN_ATTENTE', { typeDocument: 'Bulletin de salaire' }),
+            document_(52, 'VALIDE', { typeDocument: 'Pièce d’identité', dateExpiration: '2020-12-31' }),
+            document_(51, 'REJETE', { typeDocument: 'Justificatif de domicile', motifRejet: 'Document de plus de trois mois' }),
+            document_(50, 'REJETE', { typeDocument: 'Bulletin de salaire', motifRejet: 'Illisible' })
+        ];
+        await ouvrir('/mes-documents', { 'GET /documents': { donnees: liste } });
+        const aFaire = simple(page.find('#a-faire').text());
+        expect(aFaire).toContain('Justificatif de domicile : rejeté (Document de plus de trois mois), déposez-le à nouveau.');
+        expect(aFaire).toContain('Pièce d’identité : expiré le 31/12/2020, déposez une pièce à jour.');
+        expect(aFaire).not.toContain('Bulletin de salaire');
+    });
+
+    it('à faire : les pièces demandées pour une demande en attente, et « Déposer » sur ce type', async () => {
+        await ouvrir('/mes-documents', {
+            'GET /documents': { donnees: [document_(39, 'VALIDE')] },
+            'GET /demandes-pret': { donnees: [{ idDemande: 12, nomProduit: 'Crédit immobilier', statut: 'EN_ATTENTE' }], entetes: { 'x-total-count': '1' } },
+            'GET /demandes-pret/12/pieces': {
+                donnees: [
+                    { typePiece: 'Pièce d’identité', etat: 'VALIDEE', idDocument: 39, dateExpiration: null },
+                    { typePiece: 'Bulletin de salaire', etat: 'MANQUANTE', idDocument: null, dateExpiration: null },
+                    { typePiece: 'Titre de propriété', etat: 'EN_VERIFICATION', idDocument: 44, dateExpiration: null }
+                ]
+            }
+        });
+        expect(appelsA('GET /demandes-pret')[0].params).toMatchObject({ statut: 'EN_ATTENTE' });
+        const aFaire = simple(page.find('#a-faire').text());
+        for (const attendu of ['demande de prêt n° 12 · Crédit immobilier', 'Bulletin de salaire', 'Manquante', 'Titre de propriété', 'En vérification']) {
+            expect(aFaire).toContain(attendu);
+        }
+        expect(aFaire).not.toContain('Pièce d’identité');
+        expect(bouton('Déposer Titre de propriété')).toBeUndefined();
+        await cliquer('Déposer Bulletin de salaire');
+        expect(ecran.find('#type-depot-client').element.value).toBe('Bulletin de salaire');
+    });
+
+    it('rien à faire : pas de rappel', async () => {
+        await ouvrir('/mes-documents', { 'GET /documents': { donnees: [document_(39, 'VALIDE')] } });
+        expect(page.find('#a-faire').exists()).toBe(false);
+    });
+
     it('sans document : le message', async () => {
         await ouvrir('/mes-documents', { 'GET /documents': { donnees: [] } });
         expect(simple(page.find('#liste-mes-documents').text())).toContain('Vous n’avez encore déposé aucun document.');
@@ -163,7 +210,9 @@ describe('mes documents', () => {
         await choisirPret(3);
         await deposer();
 
-        expect(simple(ecran.text())).toContain('Envoi et lecture du document… Cela peut prendre une à deux minutes.');
+        // La lecture se fait ensuite, en arrière-plan : l'attente n'est que celle de l'envoi
+        expect(simple(ecran.text())).toContain('Envoi du document…');
+        expect(simple(ecran.text())).not.toContain('lecture du document');
         // Pendant l'attente, « Envoyer » reste occupé et « Annuler » ne ferme rien
         expect(bouton('Envoyer').attributes('disabled')).toBeDefined();
         expect(bouton('Annuler').attributes('disabled')).toBeDefined();

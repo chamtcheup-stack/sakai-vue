@@ -1,15 +1,18 @@
 <script setup>
+import FormulaireProduit from '@/components/sce/FormulaireProduit.vue';
 import GraphiqueActivite from '@/components/sce/GraphiqueActivite.vue';
 import Tuile from '@/components/Tuile.vue';
 import { ErreurApi } from '@/service/erreurs';
 import { date, dateHeure, duree, fourchette, taux, valeurIndicateur } from '@/service/format';
 import { http } from '@/service/http';
 import { etatIndicateur } from '@/service/libelles';
-import { computed, onMounted, ref, watch } from 'vue';
+import { peut } from '@/service/session';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 
 /**
  * La SCE : ses agences et ses produits de prêt pour tout le personnel, puis les chiffres de l'activité sur une période
  * choisie. Les chiffres sont ceux du classeur d'analyses, et chaque rôle ne reçoit que les familles qui le concernent.
+ * Les Engagements (GERER_PRODUITS) y ajoutent et modifient les produits de prêt, avec leurs pièces exigées (2026-12-18).
  */
 
 // ------------------------------------------------------------------ présentation
@@ -30,6 +33,37 @@ async function chargerPresentation() {
 }
 
 const villes = computed(() => new Set((presentation.value?.agences ?? []).map((a) => a.ville).filter(Boolean)).size);
+
+// ------------------------------------------------------------------ produits : édition par les Engagements (2026-12-18)
+// La présentation ne donne pas les numéros des produits : qui les gère lit aussi /produits-pret, et retrouve chacun par son nom
+const produitsGeres = ref([]);
+const edition = reactive({ visible: false, produit: null });
+const produitEnregistre = ref('');
+async function chargerProduitsGeres() {
+    if (!peut('GERER_PRODUITS')) {
+        return;
+    }
+    try {
+        produitsGeres.value = (await http.get('/produits-pret')).data ?? [];
+    } catch (erreur) {
+        if (!(erreur instanceof ErreurApi)) {
+            throw erreur;
+        }
+        produitsGeres.value = [];
+    }
+}
+function ajouterProduit() {
+    produitEnregistre.value = '';
+    Object.assign(edition, { visible: true, produit: null });
+}
+function modifierProduit(nom) {
+    produitEnregistre.value = '';
+    Object.assign(edition, { visible: true, produit: produitsGeres.value.find((p) => p.nomProduit === nom) ?? null });
+}
+async function apresEnregistrement(produit) {
+    produitEnregistre.value = `Produit enregistré : ${produit?.nomProduit ?? ''}.`;
+    await Promise.all([chargerPresentation(), chargerProduitsGeres()]);
+}
 
 // ------------------------------------------------------------------ activité
 
@@ -107,7 +141,7 @@ const tuile = (indicateur) => {
     };
 };
 
-onMounted(() => Promise.all([chargerPresentation(), chargerActivite()]));
+onMounted(() => Promise.all([chargerPresentation(), chargerActivite(), chargerProduitsGeres()]));
 </script>
 
 <template>
@@ -152,10 +186,14 @@ onMounted(() => Promise.all([chargerPresentation(), chargerActivite()]));
             </section>
 
             <section class="card flex flex-col gap-4 xl:col-span-3" aria-labelledby="titre-produits">
-                <div class="flex flex-col gap-1">
-                    <h2 id="titre-produits">Nos produits de prêt</h2>
-                    <p class="text-muted-color">Taux annuel, durées et montants proposés aux clients.</p>
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="flex flex-col gap-1">
+                        <h2 id="titre-produits">Nos produits de prêt</h2>
+                        <p class="text-muted-color">Taux annuel, durées, montants et pièces exigées pour accorder un prêt.</p>
+                    </div>
+                    <Button v-if="peut('GERER_PRODUITS')" label="Ajouter un produit" icon="pi pi-plus" @click="ajouterProduit" />
                 </div>
+                <Message v-if="produitEnregistre" severity="success" icon="pi pi-check-circle" closable @close="produitEnregistre = ''">{{ produitEnregistre }}</Message>
                 <Skeleton v-if="!presentation" height="10rem" />
                 <div v-else class="tableau-defilant">
                     <DataTable :value="presentation.produits" data-key="nom" size="small" striped-rows>
@@ -173,6 +211,14 @@ onMounted(() => Promise.all([chargerPresentation(), chargerActivite()]));
                         </Column>
                         <Column header="Montant">
                             <template #body="{ data }">{{ fourchette(data.montantMin, data.montantMax) }}</template>
+                        </Column>
+                        <Column header="Pièces exigées">
+                            <template #body="{ data }">{{ data.piecesExigees?.length ? data.piecesExigees.join(', ') : 'Aucune' }}</template>
+                        </Column>
+                        <Column v-if="peut('GERER_PRODUITS')" header="Actions" class="w-px whitespace-nowrap">
+                            <template #body="{ data }">
+                                <Button icon="pi pi-pencil" text rounded :aria-label="`Modifier ${data.nom}`" @click="modifierProduit(data.nom)" />
+                            </template>
                         </Column>
                     </DataTable>
                 </div>
@@ -229,6 +275,7 @@ onMounted(() => Promise.all([chargerPresentation(), chargerActivite()]));
                 </TabPanels>
             </Tabs>
         </section>
+        <FormulaireProduit v-if="peut('GERER_PRODUITS')" v-model:visible="edition.visible" :produit="edition.produit" @enregistre="apresEnregistrement" />
     </div>
 </template>
 

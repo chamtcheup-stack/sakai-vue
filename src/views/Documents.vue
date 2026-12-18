@@ -6,13 +6,13 @@ import FicheDocument from '@/components/documents/FicheDocument.vue';
 import SignalementPeuFiables from '@/components/documents/SignalementPeuFiables.vue';
 import Statut from '@/components/Statut.vue';
 import Tuile from '@/components/Tuile.vue';
-import { chiffresDocuments, confiance, filtrerDocuments, peuFiable } from '@/service/documents';
+import { chiffresDocuments, confiance, enLecture, expiree, filtrerDocuments, peuFiable } from '@/service/documents';
 import { ErreurApi } from '@/service/erreurs';
 import { date, nombre } from '@/service/format';
 import { http } from '@/service/http';
 import { statutDocument, STATUTS_DOCUMENT_PROPOSES } from '@/service/libelles';
 import { peut } from '@/service/session';
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 /**
@@ -46,6 +46,7 @@ async function recharger() {
         if (lecture === numeroListe) {
             documents.value = data ?? [];
             erreur.value = null;
+            suivreLectures();
         }
     } catch (e) {
         if (!(e instanceof ErreurApi)) {
@@ -61,6 +62,15 @@ async function recharger() {
         }
     }
 }
+
+// Tant qu'un document est « Lecture en cours » (lecture en arrière-plan, 2026-12-18), la liste se relit toutes les 5 s
+const enLectureNombre = computed(() => documents.value.filter(enLecture).length);
+let minuteurLectures = null;
+function suivreLectures() {
+    clearTimeout(minuteurLectures);
+    minuteurLectures = enLectureNombre.value ? setTimeout(recharger, 5000) : null;
+}
+onBeforeUnmount(() => clearTimeout(minuteurLectures));
 
 const filtres = reactive({ statut: 'A_VERIFIER', peuFiables: false });
 const affiches = computed(() => filtrerDocuments(documents.value, filtres));
@@ -172,6 +182,10 @@ onMounted(() => {
                     </div>
                 </form>
 
+                <p v-if="enLectureNombre" class="m-0 text-muted-color">
+                    <i class="pi pi-spin pi-spinner mr-1" aria-hidden="true" />{{ nombre(enLectureNombre) }} document{{ enLectureNombre > 1 ? 's' : '' }} en cours de lecture : la liste se met à jour toute seule.
+                </p>
+
                 <div v-if="client" class="flex flex-wrap items-center gap-2">
                     <span
                         >Client : <router-link v-if="peut('CONSULTER_CLIENTS')" :to="{ path: '/clients', query: { client: client.idClient } }" class="font-medium">{{ client.nomComplet }}</router-link
@@ -204,7 +218,12 @@ onMounted(() => {
                                 <template #body="{ data }">{{ data.nomClient || '—' }}</template>
                             </Column>
                             <Column header="Type">
-                                <template #body="{ data }">{{ data.typeDocument || '—' }}</template>
+                                <template #body="{ data }">
+                                    <span class="flex flex-wrap items-center gap-2">
+                                        {{ data.typeDocument || '—' }}
+                                        <Statut v-if="expiree(data)" niveau="critique" libelle="Expirée" />
+                                    </span>
+                                </template>
                             </Column>
                             <Column header="Fichier">
                                 <template #body="{ data }"
@@ -237,6 +256,7 @@ onMounted(() => {
                                         <Statut v-bind="statutDocument(doc.statutVerification)" />
                                     </span>
                                     <span class="text-sm text-muted-color">{{ [doc.nomClient, doc.typeDocument].filter(Boolean).join(' · ') }}</span>
+                                    <Statut v-if="expiree(doc)" niveau="critique" libelle="Expirée" />
                                     <span class="flex flex-wrap items-center gap-2">
                                         <span>Confiance : {{ confiance(doc.scoreConfiance) }}</span>
                                         <Statut v-if="peuFiable(doc)" niveau="attention" libelle="Peu fiable" />

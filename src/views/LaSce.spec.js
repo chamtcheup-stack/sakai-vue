@@ -1,7 +1,7 @@
 import { fauxServeur, jeton, profil } from '@/essais/fauxServeur';
 import { brancherSession } from '@/service/http';
 import { connecter, deconnecter, ESPACE_PERSONNEL, session, terminer } from '@/service/session';
-import { flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import PrimeVue from 'primevue/config';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import LaSce from './LaSce.vue';
@@ -162,5 +162,89 @@ describe('page La SCE', () => {
         expect(page.text()).toContain('Votre rôle ne donne accès à aucun chiffre de l’activité');
         expect(page.findComponent({ name: 'Select' }).exists()).toBe(false);
         expect(page.text()).toContain('Agence Akwa'); // la présentation reste
+    });
+});
+
+// ------------------------------------------------------------------ produits : pièces exigées et édition (2026-12-18)
+const ecran = new DOMWrapper(document.body);
+const bouton = (texte) => ecran.findAll('button').find((b) => b.text() === texte || b.attributes('aria-label') === texte);
+async function cliquer(texte) {
+    await bouton(texte).trigger('click');
+    await flushPromises();
+}
+async function saisirNombre(id, valeur) {
+    page.findAllComponents({ name: 'InputNumber' })
+        .find((c) => c.props('inputId') === id)
+        .vm.$emit('update:modelValue', valeur);
+    await flushPromises();
+}
+const ENGAGEMENTS = { 'GET /moi': { donnees: profil('ROLE_ENGAGEMENTS', ['INDICATEURS_CREDIT', 'CONSULTER_PRODUITS', 'GERER_PRODUITS']) } };
+const AUTO = { idProduit: 3, nomProduit: 'Crédit auto', typeProduit: 'Consommation', tauxInteret: 9.5, dureeMinMois: 12, dureeMaxMois: 60, montantMin: 500000, montantMax: 15000000, piecesExigees: [] };
+
+describe('page La SCE : les produits de prêt', () => {
+    beforeEach(() => brancherSession({ jeton: () => session.jeton, sessionExpiree: terminer }));
+    afterEach(() => {
+        page.unmount();
+        deconnecter();
+        document.body.innerHTML = '';
+    });
+
+    it('tout le personnel voit les pièces exigées de chaque produit', async () => {
+        const produits = [
+            { ...PRESENTATION.produits[0], piecesExigees: ['Pièce d’identité', 'Bulletin de salaire'] },
+            { nom: 'Prêt scolaire', type: null, tauxInteret: 9, dureeMinMois: 6, dureeMaxMois: 12, montantMin: 100000, montantMax: 1500000, piecesExigees: [] }
+        ];
+        await ouvrir({ 'GET /sce/presentation': { donnees: { ...PRESENTATION, produits } } });
+        const texte = simple(page.find('[aria-labelledby="titre-produits"]').text());
+        expect(texte).toContain('Pièces exigées');
+        expect(texte).toContain('Pièce d’identité, Bulletin de salaire');
+        expect(texte).toContain('Aucune');
+        expect(bouton('Ajouter un produit')).toBeUndefined();
+        expect(bouton('Modifier Crédit auto')).toBeUndefined();
+        expect(appels.some((a) => a.cle === 'GET /produits-pret')).toBe(false);
+    });
+
+    it('Engagements : modifient un produit et ses pièces exigées, proposées ou écrites', async () => {
+        await ouvrir({ ...ENGAGEMENTS, 'GET /produits-pret': { donnees: [AUTO] }, 'PUT /produits-pret/3': (appel) => ({ donnees: { ...AUTO, ...appel.corps } }) });
+        await cliquer('Modifier Crédit auto');
+        expect(ecran.find('#nom-produit').element.value).toBe('Crédit auto');
+        await ecran.find('#piece-produit-0').trigger('change');
+        await ecran.find('#autre-piece').setValue('Attestation de travail');
+        await cliquer('Ajouter cette pièce');
+        await ecran.find('#formulaire-produit').trigger('submit');
+        await flushPromises();
+
+        const [envoi] = appels.filter((a) => a.cle === 'PUT /produits-pret/3');
+        expect(envoi.corps).toEqual({
+            nomProduit: 'Crédit auto',
+            typeProduit: 'Consommation',
+            tauxInteret: 9.5,
+            dureeMinMois: 12,
+            dureeMaxMois: 60,
+            montantMin: 500000,
+            montantMax: 15000000,
+            piecesExigees: ['Pièce d’identité', 'Attestation de travail']
+        });
+        expect(simple(page.text())).toContain('Produit enregistré : Crédit auto.');
+        expect(appels.filter((a) => a.cle === 'GET /sce/presentation')).toHaveLength(2);
+    });
+
+    it('Engagements : ajoutent un produit ; un refus du serveur va sous son champ', async () => {
+        const refus = 'Le montant minimal dépasse le montant maximal.';
+        await ouvrir({ ...ENGAGEMENTS, 'GET /produits-pret': { donnees: [AUTO] }, 'POST /produits-pret': { statut: 400, donnees: { erreur: 'Données invalides', champs: { montantMin: refus } } } });
+        await cliquer('Ajouter un produit');
+        await ecran.find('#nom-produit').setValue('Crédit vacances');
+        await saisirNombre('taux-produit', 11);
+        await saisirNombre('duree-min-produit', 3);
+        await saisirNombre('duree-max-produit', 12);
+        await saisirNombre('montant-min-produit', 900000);
+        await saisirNombre('montant-max-produit', 500000);
+        await ecran.find('#formulaire-produit').trigger('submit');
+        await flushPromises();
+
+        const [envoi] = appels.filter((a) => a.cle === 'POST /produits-pret');
+        expect(envoi.corps).toMatchObject({ nomProduit: 'Crédit vacances', tauxInteret: 11, dureeMinMois: 3, dureeMaxMois: 12, montantMin: 900000, montantMax: 500000, piecesExigees: [] });
+        expect(ecran.find('#montant-min-produit-erreur').text()).toBe(refus);
+        expect(ecran.find('#formulaire-produit').exists()).toBe(true);
     });
 });

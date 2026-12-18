@@ -1,7 +1,6 @@
 <script setup>
 import ChoixClient from '@/components/ChoixClient.vue';
 import FichePret from '@/components/credit/FichePret.vue';
-import PretSansDemande from '@/components/credit/PretSansDemande.vue';
 import Statut from '@/components/Statut.vue';
 import { ErreurApi } from '@/service/erreurs';
 import { date, montant, nombre } from '@/service/format';
@@ -9,18 +8,16 @@ import { http } from '@/service/http';
 import { statutPret, STATUTS_PRET_PROPOSES } from '@/service/libelles';
 import { useListeServeur } from '@/service/listes';
 import { peut } from '@/service/session';
-import { useToast } from 'primevue/usetoast';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 /**
  * Les prêts accordés : filtrés par statut et par client, le plus récent d'abord. La fiche d'un prêt s'ouvre par
  * l'adresse (/prets?pret=9) ; /prets?client=5 montre les prêts d'un client. Les Finances encaissent les échéances ;
- * les Engagements accordent un prêt sans demande ; l'administrateur lit.
+ * l'administrateur lit. Un prêt naît seulement d'une demande accordée, dans la page Demandes de prêt (2026-12-18).
  */
 const route = useRoute();
 const router = useRouter();
-const toast = useToast();
 
 const entierPositif = (valeur) => {
     const n = Number(valeur);
@@ -33,7 +30,6 @@ const filtres = reactive({ statut: null });
 const liste = useListeServeur('/prets', { tri: 'dateOctroi,desc', filtres: () => ({ statut: filtres.statut, idClient: idClient.value }) });
 const champTri = computed(() => liste.tri?.split(',')[0] ?? null);
 const ordreTri = computed(() => (liste.tri?.endsWith(',asc') ? 1 : -1));
-const sansDemande = ref(false);
 
 // Le client de /prets?client= : son nom, lu sur sa fiche (« client n° 5 » si elle ne se lit pas)
 const client = ref(null);
@@ -77,12 +73,6 @@ function sansParametre(nom) {
     router.push({ query: reste });
 }
 
-async function apresAccord(pret) {
-    toast.add({ severity: 'success', summary: 'Prêt accordé', detail: `${pret.numeroPret} : ${montant(pret.montantAccorde)} versés sur le compte ${pret.numeroCompteDeblocage}.`, life: 6000 });
-    await liste.charger();
-    router.push({ query: { ...route.query, pret: pret.idPret } });
-}
-
 watch(
     () => filtres.statut,
     () => liste.recommencer()
@@ -105,7 +95,6 @@ onMounted(() => {
                 <h1>Prêts et échéances</h1>
                 <p>{{ peut('ENCAISSER_ECHEANCES') ? 'Les prêts accordés, leur échéancier et l’encaissement des échéances.' : 'Les prêts accordés, leur échéancier et leurs garanties.' }}</p>
             </div>
-            <Button v-if="peut('GERER_PRETS')" label="Accorder un prêt sans demande" icon="pi pi-plus" @click="sansDemande = true" />
         </div>
 
         <FichePret v-if="idPret" :id-pret="idPret" @fermer="sansParametre('pret')" @modifie="liste.charger()" />
@@ -216,7 +205,5 @@ onMounted(() => {
                 </div>
             </template>
         </div>
-
-        <PretSansDemande v-if="peut('GERER_PRETS')" v-model:visible="sansDemande" @accorde="apresAccord" />
     </div>
 </template>

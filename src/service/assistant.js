@@ -48,6 +48,16 @@ export async function supprimerTexte(id) {
     await http.delete(`/rag/textes/${id}`);
 }
 
+/** Les questions restées sans réponse (2026-12-18), la plus récente d'abord : [{ idQuestion, question, dateQuestion, role }]. */
+export async function questionsSansReponse() {
+    return (await http.get('/rag/questions-sans-reponse').catch(siEteint)).data ?? [];
+}
+
+/** Retire une question traitée. */
+export async function retirerQuestion(id) {
+    await http.delete(`/rag/questions-sans-reponse/${id}`);
+}
+
 const longueur = (valeur) => (valeur ?? '').trim().length;
 
 /** Le refus d'une question ('' si elle convient). Comme le serveur, les espaces du bord ne comptent pas. */

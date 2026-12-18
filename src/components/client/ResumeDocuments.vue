@@ -1,5 +1,5 @@
 <script setup>
-import { aVerifier } from '@/service/documents';
+import { aVerifier, enLecture } from '@/service/documents';
 import { ErreurApi } from '@/service/erreurs';
 import { nombre } from '@/service/format';
 import { http } from '@/service/http';
@@ -17,7 +17,8 @@ async function charger() {
     try {
         const { data } = await http.get('/documents');
         const liste = data ?? [];
-        documents.enAttente = liste.filter(aVerifier).length;
+        // Un document encore lu en arrière-plan (2026-12-18) attend lui aussi la vérification de la SCE
+        documents.enAttente = liste.filter((d) => aVerifier(d) || enLecture(d)).length;
         documents.rejetes = liste.filter((d) => d.statutVerification === 'REJETE').length;
     } catch (e) {
         if (!(e instanceof ErreurApi)) {
