@@ -1,5 +1,6 @@
 <script setup>
 import FormulaireTexte from '@/components/assistant/FormulaireTexte.vue';
+import ImportTextes from '@/components/assistant/ImportTextes.vue';
 import { ROLES } from '@/navigation';
 import { listerTextes, questionsSansReponse, retirerQuestion, supprimerTexte } from '@/service/assistant';
 import { ErreurApi } from '@/service/erreurs';
@@ -16,6 +17,7 @@ const textes = ref([]);
 const chargement = ref(true);
 const erreurChargement = ref('');
 const formulaire = reactive({ visible: false, idTexte: null });
+const importFenetre = ref(false);
 const suppression = reactive({ visible: false, texte: null });
 
 async function charger() {
@@ -40,6 +42,12 @@ function ouvrir(texte) {
 
 async function surEnregistre({ resume, creation }) {
     toast.add({ severity: 'success', summary: creation ? 'Texte ajouté' : 'Texte modifié', detail: `${resume.titre} : ${nombre(resume.nombrePassages)} passage(s) analysé(s).`, life: 4000 });
+    await charger();
+}
+
+// Après un import (2026-12-19), arrêté ou non : le bilan reste dans la fenêtre, la liste est relue
+async function surImporte({ ajoutes, total }) {
+    toast.add({ severity: ajoutes > 0 ? 'success' : 'warn', summary: 'Import terminé', detail: `${nombre(ajoutes)} texte(s) ajouté(s) sur ${nombre(total)}.`, life: 5000 });
     await charger();
 }
 
@@ -100,7 +108,10 @@ onMounted(() => Promise.all([charger(), chargerQuestions()]));
                 <h2>Textes de l’assistant</h2>
                 <p class="text-muted-color">Les procédures et les conditions de la SCE dans lesquelles l’assistant cherche ses réponses.</p>
             </div>
-            <Button label="Ajouter un texte" icon="pi pi-plus" :disabled="chargement || !!erreurChargement" @click="ouvrir(null)" />
+            <div class="flex flex-wrap gap-2">
+                <Button label="Importer des fichiers" icon="pi pi-upload" severity="secondary" outlined :disabled="chargement || !!erreurChargement" @click="importFenetre = true" />
+                <Button label="Ajouter un texte" icon="pi pi-plus" :disabled="chargement || !!erreurChargement" @click="ouvrir(null)" />
+            </div>
         </div>
 
         <Message v-if="erreurChargement" severity="error" icon="pi pi-exclamation-circle">
@@ -172,6 +183,7 @@ onMounted(() => Promise.all([charger(), chargerQuestions()]));
         </section>
 
         <FormulaireTexte v-model:visible="formulaire.visible" :id-texte="formulaire.idTexte" @enregistre="surEnregistre" />
+        <ImportTextes v-model:visible="importFenetre" :titres-existants="textes.map((t) => t.titre)" @importe="surImporte" />
 
         <Dialog v-model:visible="suppression.visible" modal header="Supprimer le texte" class="w-full max-w-lg mx-4" :closable="!occupe" :close-on-escape="!occupe">
             <div class="flex flex-col gap-4">

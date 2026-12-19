@@ -7,7 +7,7 @@ import { http } from './http';
  * les contrôles d'ici évitent seulement un aller-retour.
  */
 
-/** Une question attend la recherche puis la rédaction par Claude (60 s au plus côté serveur, repli compris : deux fois). */
+/** Une question attend la recherche puis la rédaction par le modèle (60 s au plus côté serveur, deux tentatives). */
 export const DELAI_QUESTION = 150_000;
 /** Un texte enregistré attend l'analyse de chacun de ses passages par Amazon Bedrock. */
 export const DELAI_ANALYSE = 300_000;

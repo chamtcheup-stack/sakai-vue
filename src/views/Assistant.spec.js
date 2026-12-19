@@ -6,7 +6,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import PrimeVue from 'primevue/config';
 import Toast from 'primevue/toast';
 import ToastService from 'primevue/toastservice';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import Assistant from './Assistant.vue';
@@ -61,6 +61,16 @@ const lignes = () =>
             .slice(0, 3)
     );
 const notifications = () => ecran.find('.p-toast').text();
+
+// Import de fichiers (2026-12-19) : un fichier par texte, lu par FileReader, qui est asynchrone
+const texteDe = (nom, contenu) => new File([contenu], nom);
+const etats = () => ecran.findAll('#liste-import li').map((li) => [li.find('.nom-fichier').text(), li.find('.titre-fichier').text(), li.find('.etat-fichier').text()]);
+async function choisirFichiers(fichiers) {
+    const champ = ecran.find('#fichiers-textes');
+    Object.defineProperty(champ.element, 'files', { value: fichiers, configurable: true });
+    await champ.trigger('change');
+    await vi.waitFor(() => expect(ecran.findAll('#liste-import li')).toHaveLength(fichiers.length));
+}
 
 async function cliquer(texte) {
     await bouton(texte).trigger('click');
@@ -218,12 +228,14 @@ describe('assistant', () => {
             await ouvrir(ADMIN, {}, '/assistant?onglet=textes');
             expect(ecran.text()).toContain('Aucun texte pour l’instant. Ajoutez les procédures et les conditions que l’assistant doit connaître.');
             expect(bouton('Ajouter un texte').attributes('disabled')).toBeUndefined();
+            expect(bouton('Importer des fichiers').attributes('disabled')).toBeUndefined();
         });
 
         it('dit que l’assistant n’est pas activé quand la liste répond 404, et n’offre pas d’ajout', async () => {
             await ouvrir(ADMIN, { 'GET /rag/textes': { statut: 404 } }, '/assistant?onglet=textes');
             expect(ecran.text()).toContain(INACTIF);
             expect(bouton('Ajouter un texte').attributes('disabled')).toBeDefined();
+            expect(bouton('Importer des fichiers').attributes('disabled')).toBeDefined();
         });
 
         it('ajoute un texte : contrôle sur place, analyse jusqu’à 300 s, puis la liste est relue', async () => {
@@ -301,6 +313,95 @@ describe('assistant', () => {
             expect(fenetre.find('.p-message').text()).toContain(PANNE);
             expect(dialogue('Ajouter un texte')).toBeDefined();
             expect(appelsA('GET /rag/textes')).toHaveLength(1);
+        });
+
+        it('importe des fichiers : aperçu, envoi un par un jusqu’à 300 s chacun, bilan, puis la liste est relue', async () => {
+            const enAttente = [];
+            await ouvrir(
+                ADMIN,
+                {
+                    'POST /rag/textes': ({ corps }) => new Promise((resolve) => enAttente.push(() => resolve({ statut: 201, donnees: resume(20 + enAttente.length, corps.titre, corps.titre === 'Produits' ? 2 : 1) })))
+                },
+                '/assistant?onglet=textes'
+            );
+            await cliquer('Importer des fichiers');
+            const fenetre = dialogue('Importer des fichiers');
+            expect(fenetre.text()).toContain('Ces textes partent chez Amazon Bedrock pour être analysés.');
+            expect(fenetre.find('#fichiers-textes').attributes()).toMatchObject({ accept: '.md,.txt', multiple: '' });
+            expect(bouton('Importer').attributes('disabled')).toBeDefined();
+
+            await choisirFichiers([texteDe('01-produits.md', '# Produits\nCrédit.'), texteDe('notes.txt', 'Les agences ouvrent à 8 h.'), texteDe('rapport.pdf', '%PDF')]);
+            expect(etats()).toEqual([
+                ['01-produits.md', 'Produits', 'Prêt'],
+                ['notes.txt', 'notes', 'Prêt'],
+                ['rapport.pdf', '—', 'Format non pris en charge : .md ou .txt seulement.']
+            ]);
+            await cliquer('Importer 2 textes');
+
+            // Un seul envoi à la fois, et la fenêtre ne se ferme pas
+            expect(bouton('Import en cours… (1 sur 2)').attributes('disabled')).toBeDefined();
+            expect(bouton('Annuler').attributes('disabled')).toBeDefined();
+            expect(dialogue('Importer des fichiers').find('.p-dialog-close-button').exists()).toBe(false);
+            expect(appelsA('POST /rag/textes')).toHaveLength(1);
+            enAttente[0]();
+            await flushPromises();
+            expect(bouton('Import en cours… (2 sur 2)')).toBeDefined();
+            enAttente[1]();
+            await flushPromises();
+
+            expect(appelsA('POST /rag/textes').map((a) => [a.corps, a.delai])).toEqual([
+                [{ titre: 'Produits', texte: 'Crédit.' }, 300_000],
+                [{ titre: 'notes', texte: 'Les agences ouvrent à 8 h.' }, 300_000]
+            ]);
+            expect(etats().map(([, , etat]) => etat)).toEqual(['Ajouté : 2 passage(s)', 'Ajouté : 1 passage(s)', 'Format non pris en charge : .md ou .txt seulement.']);
+            expect(ecran.find('#bilan-import').text()).toBe('2 texte(s) ajouté(s) sur 2.');
+            // Au-dessus de la liste : visible sans faire défiler la fenêtre, même avec beaucoup de fichiers
+            expect(ecran.find('#bilan-import').element.compareDocumentPosition(ecran.find('#liste-import').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(notifications()).toContain('Import terminé');
+            expect(appelsA('GET /rag/textes')).toHaveLength(2);
+            expect(bouton('Importer').attributes('disabled')).toBeDefined();
+
+            // Une nouvelle sélection remplace l'aperçu et le bilan
+            await choisirFichiers([texteDe('autre.md', '# Autre\nTexte.')]);
+            expect(etats()).toEqual([['autre.md', 'Autre', 'Prêt']]);
+            expect(ecran.find('#bilan-import').exists()).toBe(false);
+            expect(bouton('Importer 1 texte').attributes('disabled')).toBeUndefined();
+
+            // Fermée puis rouverte : sélection vide
+            await cliquer('Annuler');
+            expect(dialogue('Importer des fichiers')).toBeUndefined();
+            await cliquer('Importer des fichiers');
+            expect(ecran.findAll('#liste-import li')).toHaveLength(0);
+        });
+
+        it('note un refus du serveur et continue ; une panne arrête l’import, la suite n’est pas envoyée', async () => {
+            const reponses = [
+                { statut: 400, donnees: { erreur: 'Requête invalide', champs: { titre: 'Un autre texte porte déjà ce titre.' } } },
+                { statut: 201, donnees: resume(30, 'B', 1) },
+                { statut: 503, donnees: { erreur: PANNE } }
+            ];
+            await ouvrir(ADMIN, { 'POST /rag/textes': () => reponses.shift() }, '/assistant?onglet=textes');
+            await cliquer('Importer des fichiers');
+            await choisirFichiers(['A', 'B', 'C', 'D'].map((t) => texteDe(`${t}.md`, `# ${t}\nTexte ${t}.`)));
+            await cliquer('Importer 4 textes');
+
+            expect(appelsA('POST /rag/textes')).toHaveLength(3);
+            expect(etats().map(([, , etat]) => etat)).toEqual(['Refusé : Un autre texte porte déjà ce titre.', 'Ajouté : 1 passage(s)', `Refusé : ${PANNE}`, 'Non envoyé']);
+            expect(dialogue('Importer des fichiers').find('.p-message').text()).toContain(`L’import s’est arrêté : ${PANNE}`);
+            expect(ecran.find('#bilan-import').text()).toBe('1 texte(s) ajouté(s) sur 4.');
+            expect(bouton('Fermer').attributes('disabled')).toBeUndefined();
+        });
+
+        it('signale avant l’envoi un titre déjà pris par la liste et un fichier qui n’est pas en UTF-8, sans rien envoyer', async () => {
+            await ouvrir(ADMIN, {}, '/assistant?onglet=textes');
+            await cliquer('Importer des fichiers');
+            await choisirFichiers([texteDe('p.md', '# procédure PRÊT \nAutre version.'), texteDe('ancien.txt', new Uint8Array([0x44, 0xe9, 0x6a, 0xe0]))]);
+            expect(etats()).toEqual([
+                ['p.md', 'procédure PRÊT', 'Un autre texte porte déjà ce titre.'],
+                ['ancien.txt', '—', 'Accents illisibles : enregistrez le fichier en UTF-8.']
+            ]);
+            expect(bouton('Importer').attributes('disabled')).toBeDefined();
+            expect(appelsA('POST /rag/textes')).toHaveLength(0);
         });
 
         it('modifie un texte : son contenu est relu, puis remplacé', async () => {
