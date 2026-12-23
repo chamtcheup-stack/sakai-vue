@@ -15,6 +15,7 @@ export const statutMigration = (code) => lire(STATUTS_MIGRATION, code);
 const OPERATIONS = {
     VERIFICATION_MIGRATION: 'Vérification de la migration',
     CONNEXION_CLOUD: 'Connexion à la base cloud',
+    CONNEXION_SOURCE: 'Connexion à la base locale',
     DETECTION_ANOMALIES: 'Détection des documents peu fiables',
     TRAITEMENT_ALERTES: 'Traitement des alertes'
 };

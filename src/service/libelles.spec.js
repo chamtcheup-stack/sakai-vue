@@ -20,6 +20,7 @@ import {
     STATUTS_DOCUMENT_PROPOSES,
     STATUTS_MODELE_PROPOSES,
     STATUTS_PRET_PROPOSES,
+    typeOperation,
     TYPES_GARANTIE,
     TYPES_MODELE_PROPOSES
 } from './libelles';
@@ -153,5 +154,11 @@ describe('pièces exigées (2026-12-18)', () => {
         expect(etatPiece('EXPIREE')).toEqual({ libelle: 'Expirée', niveau: 'critique' });
         expect(etatPiece('REJETEE')).toEqual({ libelle: 'Rejetée', niveau: 'critique' });
         expect(etatPiece('MANQUANTE')).toEqual({ libelle: 'Manquante', niveau: 'serieux' });
+    });
+});
+
+describe('journal des opérations (2026-12-23)', () => {
+    it('nomme l’échec de connexion à la base locale', () => {
+        expect(typeOperation('CONNEXION_SOURCE')).toBe('Connexion à la base locale');
     });
 });

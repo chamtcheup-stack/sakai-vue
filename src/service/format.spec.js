@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { date, dateHeure, decimal, duree, fourchette, montant, nombre, pourcent, pourcentage, taux, valeurIndicateur } from './format';
+import { date, dateHeure, decimal, duree, fourchette, montant, nombre, nombreSigne, pourcent, pourcentage, taux, valeurIndicateur } from './format';
 
 // Les espaces des nombres français sont insécables : on les ramène à une espace simple pour comparer
 const simple = (texte) => texte.replace(/[\u00a0\u202f]/g, ' ');
@@ -24,6 +24,15 @@ describe('format', () => {
 
     it('écrit les nombres', () => {
         expect(simple(nombre(12345))).toBe('12 345');
+    });
+
+    it('écrit un écart avec son signe, sauf zéro', () => {
+        expect(simple(nombreSigne(2))).toBe('+2');
+        expect(simple(nombreSigne(-3))).toBe('-3');
+        expect(simple(nombreSigne(0))).toBe('0');
+        expect(simple(nombreSigne(-1234))).toBe('-1 234');
+        expect(nombreSigne(null)).toBe('—');
+        expect(nombreSigne(undefined)).toBe('—');
     });
 
     it('écrit les dates, sans décalage de jour', () => {

@@ -55,6 +55,14 @@ async function ouvrir(droits = TOUT, reponses = {}) {
 }
 
 const tuile = (libelle) => page.findAll('.tuile').find((t) => t.text().includes(libelle));
+const bouton = (libelle) => page.findAll('button').find((b) => b.text() === libelle);
+// La cellule « Écart » (5e colonne) de la ligne d'une table, dans l'état des tables de la migration
+const ecartAffiche = (nomTable) =>
+    page
+        .findAll('tr')
+        .map((tr) => tr.findAll('td'))
+        .find((cellules) => cellules.length > 0 && cellules[0].text() === nomTable)[4]
+        .text();
 const derniereConnexion = () => direct.ouverts.at(-1);
 
 describe('supervision', () => {
@@ -180,5 +188,59 @@ describe('supervision', () => {
                 .attributes('disabled')
         ).toBeDefined();
         expect(tuile('Avancement de la migration').text()).toContain('Cloud non configuré');
+    });
+
+    it('après la bascule, annonce la base cloud et signe les écarts', async () => {
+        // La dernière vérification date d'avant la bascule (28/11) : le bandeau suit la configuration du moment
+        const table = { nomTable: 'journal_connexions', statut: 'TERMINE', nbLignesLocal: 29, nbLignesCloud: 31, message: 'Migration terminée : 29 ligne(s) copiée(s), + 2 ajoutée(s) depuis la bascule' };
+        await ouvrir(TOUT, { 'GET /dashboard/migration': { donnees: { ...MIGRATION, apresBascule: true, sourceConfiguree: true, tables: [table] } } });
+        expect(page.text()).toContain('L’application tourne sur la base cloud depuis la bascule. La base locale, figée, sert de référence : une table est à jour si le cloud a au moins toutes ses lignes.');
+        expect(ecartAffiche('journal_connexions')).toBe('+2');
+        expect(bouton('Comparer les deux bases').attributes('disabled')).toBeUndefined();
+        expect(bouton('Vérifier maintenant').attributes('disabled')).toBeUndefined();
+    });
+
+    it('après la bascule sans base locale, le dit et grise les deux boutons', async () => {
+        await ouvrir(TOUT, { 'GET /dashboard/migration': { donnees: { ...MIGRATION, apresBascule: true, sourceConfiguree: false } } });
+        expect(page.text()).toContain(
+            'L’application tourne sur la base cloud, mais la base locale n’est pas renseignée : la vérification et la comparaison sont impossibles. Les réglages app.migration.source.* se renseignent dans secrets.properties, sur le serveur.'
+        );
+        expect(page.text()).not.toContain('La base locale, figée, sert de référence');
+        expect(bouton('Comparer les deux bases').attributes('disabled')).toBeDefined();
+        expect(bouton('Vérifier maintenant').attributes('disabled')).toBeDefined();
+        expect(tuile('Avancement de la migration').text()).toContain('Base locale non configurée');
+    });
+
+    it('l’écart se lit cloud moins local, « — » si la table manque d’un côté', async () => {
+        const prets = { nomTable: 'prets', statut: 'ERREUR', nbLignesLocal: 7, nbLignesCloud: null, message: 'Table absente de la base cloud' };
+        await ouvrir(TOUT, { 'GET /dashboard/migration': { donnees: { ...MIGRATION, tables: [...MIGRATION.tables, prets] } } });
+        expect(ecartAffiche('clients')).toBe('-20');
+        expect(ecartAffiche('comptes')).toBe('0');
+        expect(ecartAffiche('prets')).toBe('—');
+    });
+
+    const COMPARAISON = {
+        date: '2026-12-23T10:20:00',
+        cloudConfigure: true,
+        comptageLocal: { journal_connexions: 29 },
+        comptageCloud: { journal_connexions: 31 },
+        ecarts: [{ nomTable: 'journal_connexions', valeurLocale: 29, valeurCloud: 31 }],
+        erreur: null,
+        baseEnErreur: null
+    };
+
+    it('après la bascule, la comparaison rappelle que des lignes en plus sont normales', async () => {
+        await ouvrir(TOUT, { 'GET /dashboard/migration': { donnees: { ...MIGRATION, apresBascule: true, sourceConfiguree: true } }, 'GET /dashboard/comparateur': { donnees: COMPARAISON } });
+        await bouton('Comparer les deux bases').trigger('click');
+        await flushPromises();
+        expect(page.text()).toContain('Après la bascule, des lignes en plus dans le cloud sont normales : ce sont les opérations faites depuis.');
+    });
+
+    it('avant la bascule, la comparaison ne le dit pas', async () => {
+        await ouvrir(TOUT, { 'GET /dashboard/comparateur': { donnees: COMPARAISON } });
+        await bouton('Comparer les deux bases').trigger('click');
+        await flushPromises();
+        expect(page.text()).toContain('Table avec un écart');
+        expect(page.text()).not.toContain('Après la bascule');
     });
 });

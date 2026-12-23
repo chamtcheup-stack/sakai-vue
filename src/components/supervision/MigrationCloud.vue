@@ -1,7 +1,7 @@
 <script setup>
 import Statut from '@/components/Statut.vue';
 import { ErreurApi } from '@/service/erreurs';
-import { dateHeure, nombre } from '@/service/format';
+import { dateHeure, nombre, nombreSigne } from '@/service/format';
 import { http } from '@/service/http';
 import { statutMigration } from '@/service/libelles';
 import { peut } from '@/service/session';
@@ -21,6 +21,9 @@ const comparaison = ref(null);
 const comparer = ref(false);
 
 const cloud = computed(() => props.vue?.cloudConfigure === true);
+// Après la bascule, l'application tourne sur la base cloud : la base locale, figée, se lit par sa propre connexion
+const apresBascule = computed(() => props.vue?.apresBascule === true);
+const sansSource = computed(() => apresBascule.value && props.vue?.sourceConfiguree !== true);
 const stats = computed(() => props.vue?.statistiques ?? { total: 0, nbTermine: 0, nbErreur: 0, nbEnCours: 0 });
 const tables = computed(() => props.vue?.tables ?? []);
 
@@ -55,7 +58,8 @@ const lancerComparaison = () =>
         (resultat) => (comparaison.value = resultat)
     );
 
-const ecart = (table) => (table.nbLignesLocal ?? 0) - (table.nbLignesCloud ?? 0);
+// Cloud moins local : « +2 » = deux lignes de plus dans le cloud (normal après la bascule) ; « — » si une base n'a pas de chiffre
+const ecart = (table) => (Number.isFinite(table.nbLignesLocal) && Number.isFinite(table.nbLignesCloud) ? table.nbLignesCloud - table.nbLignesLocal : null);
 </script>
 
 <template>
@@ -69,13 +73,19 @@ const ecart = (table) => (table.nbLignesLocal ?? 0) - (table.nbLignesCloud ?? 0)
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
-                <Button v-if="peut('COMPARER_DONNEES')" label="Comparer les deux bases" icon="pi pi-arrow-right-arrow-left" severity="secondary" outlined :loading="comparer" :disabled="!cloud" @click="lancerComparaison" />
-                <Button v-if="peut('VERIFIER_MIGRATION')" label="Vérifier maintenant" icon="pi pi-refresh" :loading="verification" :disabled="!cloud" @click="verifier" />
+                <Button v-if="peut('COMPARER_DONNEES')" label="Comparer les deux bases" icon="pi pi-arrow-right-arrow-left" severity="secondary" outlined :loading="comparer" :disabled="!cloud || sansSource" @click="lancerComparaison" />
+                <Button v-if="peut('VERIFIER_MIGRATION')" label="Vérifier maintenant" icon="pi pi-refresh" :loading="verification" :disabled="!cloud || sansSource" @click="verifier" />
             </div>
         </div>
 
         <Message v-if="vue && !cloud" severity="info" icon="pi pi-info-circle">
             La base cloud n’est pas encore configurée : la vérification et la comparaison sont impossibles. Les réglages app.migration.cloud.* se renseignent dans secrets.properties, sur le serveur.
+        </Message>
+        <Message v-if="vue && sansSource" severity="info" icon="pi pi-info-circle">
+            L’application tourne sur la base cloud, mais la base locale n’est pas renseignée : la vérification et la comparaison sont impossibles. Les réglages app.migration.source.* se renseignent dans secrets.properties, sur le serveur.
+        </Message>
+        <Message v-else-if="vue && cloud && apresBascule" severity="info" icon="pi pi-info-circle">
+            L’application tourne sur la base cloud depuis la bascule. La base locale, figée, sert de référence : une table est à jour si le cloud a au moins toutes ses lignes.
         </Message>
 
         <div v-if="stats.total > 0" class="flex flex-col gap-2">
@@ -104,7 +114,7 @@ const ecart = (table) => (table.nbLignesLocal ?? 0) - (table.nbLignesCloud ?? 0)
                     <template #body="{ data }">{{ nombre(data.nbLignesCloud) }}</template>
                 </Column>
                 <Column header="Écart" class="text-right">
-                    <template #body="{ data }">{{ nombre(ecart(data)) }}</template>
+                    <template #body="{ data }">{{ nombreSigne(ecart(data)) }}</template>
                 </Column>
                 <Column field="message" header="Détail" />
             </DataTable>
@@ -112,6 +122,7 @@ const ecart = (table) => (table.nbLignesLocal ?? 0) - (table.nbLignesCloud ?? 0)
 
         <section v-if="comparaison" class="flex flex-col gap-3 border-t border-surface pt-4" aria-live="polite">
             <h3>Comparaison du {{ dateHeure(comparaison.date) }}</h3>
+            <p v-if="apresBascule" class="text-muted-color">Après la bascule, des lignes en plus dans le cloud sont normales : ce sont les opérations faites depuis.</p>
             <Message v-if="comparaison.erreur" severity="error" icon="pi pi-exclamation-circle">{{ comparaison.erreur }}</Message>
             <Statut v-else-if="comparaison.ecarts.length === 0" niveau="bon" libelle="Les deux bases ont le même nombre de lignes dans chaque table." />
             <div v-else class="tableau-defilant">

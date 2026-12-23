@@ -131,11 +131,13 @@ const tuileMigration = computed(() => {
     const { total, nbTermine, nbErreur } = vue.statistiques;
     const etat = !vue.cloudConfigure
         ? { niveau: 'info', etat: 'Cloud non configuré' }
-        : nbErreur > 0
-          ? { niveau: 'critique', etat: `${nbErreur} table(s) en erreur` }
-          : total > 0 && nbTermine === total
-            ? { niveau: 'bon', etat: 'À jour' }
-            : { niveau: 'attention', etat: total === 0 ? 'Jamais vérifiée' : 'En cours' };
+        : vue.apresBascule && !vue.sourceConfiguree
+          ? { niveau: 'info', etat: 'Base locale non configurée' }
+          : nbErreur > 0
+            ? { niveau: 'critique', etat: `${nbErreur} table(s) en erreur` }
+            : total > 0 && nbTermine === total
+              ? { niveau: 'bon', etat: 'À jour' }
+              : { niveau: 'attention', etat: total === 0 ? 'Jamais vérifiée' : 'En cours' };
     // Aucune table vérifiée : « 0 % » ferait croire à un échec, il n'y a simplement pas encore de chiffre
     const valeur = total === 0 ? '—' : `${Math.round(vue.tauxAvancement)} %`;
     return { valeur, detail: total === 0 ? 'Aucune table vérifiée' : `${nbTermine} table(s) sur ${total} à jour`, ...etat };

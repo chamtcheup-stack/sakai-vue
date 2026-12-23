@@ -1,6 +1,7 @@
 /** Mise en forme française : montants en FCFA (ou dans la devise du compte), dates jj/mm/aaaa. Une valeur absente s'affiche « — ». */
 const ABSENT = '—';
 const nombres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+const signes = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0, signDisplay: 'exceptZero' });
 const dates = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const datesHeures = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -20,6 +21,11 @@ export function montant(valeur, devise = 'XAF') {
 
 export function nombre(valeur) {
     return absente(valeur) ? ABSENT : nombres.format(Number(valeur));
+}
+
+/** Un écart, avec son signe : « +2 », « -3 », et « 0 » sans signe. */
+export function nombreSigne(valeur) {
+    return absente(valeur) ? ABSENT : signes.format(Number(valeur));
 }
 
 export function lireDate(valeur) {
